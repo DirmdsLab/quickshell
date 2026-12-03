@@ -3,13 +3,13 @@
 set -euo pipefail
 
 usage() {
-    printf 'Usage: %s {launcher|clipboard|quicksettings} [toggle|open|close|focus]\n' "$0" >&2
+    printf 'Usage: %s {launcher|clipboard|quicksettings|navbar|settings} [toggle|open|close|focus]\n' "$0" >&2
 }
 
 TARGET="${1:-}"
 
 case "$TARGET" in
-    launcher|clipboard|quicksettings)
+    launcher|clipboard|quicksettings|navbar|settings)
         ;;
     *)
         usage

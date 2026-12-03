@@ -1,4 +1,5 @@
 import QtQuick
+import "../core"
 
 Item {
     id: root
@@ -17,8 +18,8 @@ Item {
         radius: 12
 
         color: launcher.open
-               ? "#803030"
-               : "#303030"
+               ? Theme.errorContainer
+               : Theme.surfaceHigh
 
         Behavior on color {
             ColorAnimation {
@@ -33,7 +34,7 @@ Item {
                   ? "CLOSE"
                   : "OPEN"
 
-            color: "white"
+            color: Theme.surfaceText
 
             font.pixelSize: 13
             font.bold: true

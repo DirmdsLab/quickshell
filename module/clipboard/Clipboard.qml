@@ -2,6 +2,8 @@ import QtQuick
 import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
+import "../../core"
+import "../../ui"
 
 Item {
     id: root
@@ -781,7 +783,7 @@ Item {
 
     Behavior on offsetScale {
         NumberAnimation {
-            duration: root.open ? 600 : 480
+            duration: root.open ? 280 : 220
             easing.type: Easing.InOutCubic
         }
     }
@@ -976,6 +978,11 @@ Item {
         Canvas {
             id: clipboardBackgroundCanvas
 
+            Connections {
+                target: Theme
+                function onDarkChanged() { clipboardBackgroundCanvas.requestPaint() }
+            }
+
             x: -clipboardPanelBackground.sideCurve
             y: 0
             width: root.width + clipboardPanelBackground.sideCurve * 2
@@ -1027,7 +1034,7 @@ Item {
 
                 context.closePath()
 
-                context.fillStyle = "#202020"
+                context.fillStyle = Theme.surfaceContainer
                 context.fill()
 
                 // Draw the outline without a border along the screen edge.
@@ -1057,7 +1064,7 @@ Item {
                     width, bottom
                 )
 
-                context.strokeStyle = "#404040"
+                context.strokeStyle = Theme.outlineVariant
                 context.lineWidth = 1
                 context.stroke()
             }
@@ -1087,8 +1094,10 @@ Item {
                         ? "Pinned clipboard entries..."
                         : "Search clipboard history..."
 
-            color: "#FFFFFF"
-            placeholderTextColor: "#888888"
+            color: Theme.surfaceText
+            placeholderTextColor: Theme.surfaceVariantText
+            selectionColor: Theme.primary
+            selectedTextColor: Theme.primaryText
 
             font.pixelSize: 16
 
@@ -1098,13 +1107,13 @@ Item {
             background: Rectangle {
                 radius: 14
 
-                color: "#303030"
+                color: Theme.surfaceHigh
 
                 border.width: 1
 
                 border.color: search.activeFocus
-                    ? "#7188F8"
-                    : "#444444"
+                    ? Theme.primary
+                    : Theme.outlineVariant
 
                 Behavior on border.color {
                     ColorAnimation {
@@ -1217,10 +1226,10 @@ Item {
                 highlight: Rectangle {
                     radius: 12
 
-                    color: "#3A3A3A"
+                    color: Theme.secondaryContainer
 
                     border.width: 1
-                    border.color: "#7188F8"
+                    border.color: Theme.primary
                 }
 
                 onCountChanged: {
@@ -1259,7 +1268,7 @@ Item {
 
                         spacing: 12
 
-                        Image {
+                        ThemedIcon {
                             id: appIcon
 
                             property bool fallbackActive: false
@@ -1274,7 +1283,7 @@ Item {
 
                             anchors.verticalCenter: parent.verticalCenter
 
-                            source: fallbackActive
+                            artwork: fallbackActive
                                 ? root.missingIconSource
                                 : requestedSource
 
@@ -1306,7 +1315,7 @@ Item {
                                     ? "Loading..."
                                     : appDelegate.entryData.name
 
-                                color: "#FFFFFF"
+                                color: Theme.surfaceText
                                 font.pixelSize: 15
 
                                 elide: Text.ElideRight
@@ -1323,7 +1332,7 @@ Item {
                                         || appDelegate.entryData.comment
                                         || appDelegate.entryData.id
 
-                                color: "#999999"
+                                color: Theme.surfaceVariantText
                                 font.pixelSize: 12
 
                                 elide: Text.ElideRight
@@ -1449,15 +1458,15 @@ Item {
                         radius: 12
 
                         color: root.actionIndex === index
-                            ? "#3A3A3A"
+                            ? Theme.secondaryContainer
                             : actionMouse.containsMouse
-                                ? "#292929"
+                                ? Theme.surfaceLow
                                 : "transparent"
 
                         border.width: 1
                         border.color: root.actionIndex === index
-                            ? "#7188F8"
-                            : "#555555"
+                            ? Theme.primary
+                            : Theme.outlineVariant
 
                         Row {
                             anchors.fill: parent
@@ -1467,13 +1476,13 @@ Item {
 
                             spacing: 12
 
-                            Image {
+                            ThemedIcon {
                                 width: 34
                                 height: 34
 
                                 anchors.verticalCenter: parent.verticalCenter
 
-                                source: modelData.icon
+                                artwork: modelData.icon
                                 sourceSize.width: 34
                                 sourceSize.height: 34
 
@@ -1491,7 +1500,7 @@ Item {
                                 Text {
                                     width: parent.width
                                     text: modelData.name
-                                    color: "#FFFFFF"
+                                    color: Theme.surfaceText
                                     font.pixelSize: 15
                                     elide: Text.ElideRight
                                 }
@@ -1499,7 +1508,7 @@ Item {
                                 Text {
                                     width: parent.width
                                     text: modelData.genericName
-                                    color: "#999999"
+                                    color: Theme.surfaceVariantText
                                     font.pixelSize: 12
                                     elide: Text.ElideRight
                                 }
@@ -1533,7 +1542,7 @@ Item {
                             : root.activeEntry.preview)
                         : "No clipboard item selected"
 
-                    color: "#999999"
+                    color: Theme.surfaceVariantText
                     font.pixelSize: 12
 
                     elide: Text.ElideRight
@@ -1558,7 +1567,7 @@ Item {
                             ? "No clipboard entries found"
                             : "Clipboard history is empty"
 
-                color: "#909090"
+                color: Theme.surfaceVariantText
                 font.pixelSize: 14
 
                 horizontalAlignment: Text.AlignHCenter

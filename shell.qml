@@ -1,263 +1,137 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Hyprland
 
-import "module/launcher"
-import "module/clipboard"
+import "core"
+import "module"
 import "module/settings"
-import "module/quicksettings"
+import "module/notifications"
 import "ipc"
 
 ShellRoot {
     id: root
 
-    property var activeLauncher: null
-    property var activeQuickSettings: null
+    property var activeOverlay: null
+    property var toastScreen: null
+    readonly property var preferredOverlay: {
+        const focused = Hyprland.focusedMonitor
+        const windows = overlays.instances
+        return focused ? windows.find(window => window.screen?.name === focused.name) || windows[0]
+            : windows[0]
+    }
+    readonly property var commandOverlay: activeOverlay?.menu ? activeOverlay : preferredOverlay
 
-    QuickSettingsIpc {
-        quicksettings: root.activeQuickSettings
+    function openSettings(page) {
+        if (root.activeOverlay?.menu)
+            root.activeOverlay.closeMenu(root.activeOverlay.menu)
+        settingsWindow.showSection(page)
+    }
+
+    function activate(window) {
+        if (root.activeOverlay !== window && root.activeOverlay?.menu)
+            root.activeOverlay.closeMenu(root.activeOverlay.menu)
+        root.activeOverlay = window
+        settingsWindow.hide()
     }
 
     Settings {
-        id: settings
+        id: settingsWindow
+        notificationCenter: notifications
+        onLauncherRequested: {
+            hide()
+            if (root.commandOverlay)
+                root.commandOverlay.openMenu("launcher", false)
+        }
+    }
+
+    NotificationCenter {
+        id: notifications
+        onToastRequested: root.toastScreen = root.preferredOverlay?.screen || Quickshell.screens[0] || null
+    }
+
+    NotificationIsland {
+        center: notifications
+        notificationScreen: Quickshell.screens.includes(root.toastScreen) ? root.toastScreen
+            : root.preferredOverlay?.screen || Quickshell.screens[0] || null
+    }
+
+    Binding {
+        target: SystemState
+        property: "live"
+        value: settingsWindow.open || root.activeOverlay?.menu === "quicksettings" || root.activeOverlay?.menu === "navbar"
+    }
+
+    LauncherIpc {
+        launcher: root.commandOverlay?.launcherShortcut || null
+    }
+
+    ClipboardIpc {
+        clipboard: root.commandOverlay?.clipboardShortcut || null
+    }
+
+    QuickSettingsIpc {
+        quicksettings: root.commandOverlay?.quickSettingsShortcut || null
+    }
+
+    IpcHandler {
+        target: "settings"
+        function toggle(): void { settingsWindow.visible ? settingsWindow.hide() : root.openSettings("") }
+        function open(): void { root.openSettings("") }
+        function close(): void { settingsWindow.hide() }
+        function focus(): void { settingsWindow.focusSearch() }
+    }
+
+    IpcHandler {
+        target: "navbar"
+        function toggle(): void { if (root.commandOverlay) root.commandOverlay.toggleMenu("navbar") }
+        function open(): void { if (root.commandOverlay) root.commandOverlay.openMenu("navbar", false) }
+        function close(): void { if (root.commandOverlay) root.commandOverlay.closeMenu("navbar") }
+        function focus(): void { if (root.commandOverlay) root.commandOverlay.focusMenu("navbar") }
     }
 
     Variants {
+        id: overlays
         model: Quickshell.screens
 
-        PanelWindow {
-            id: window
+        DesktopOverlay {
+            id: overlay
+            settingsOpen: settingsWindow.open
+            onActivated: root.activate(overlay)
+            onSettingsRequested: page => root.openSettings(page)
+        }
+    }
 
-            required property var modelData
-            property bool focusGrabReady: false
+    IdleMonitor {
+        enabled: !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") && Preferences.screenTimeout > 0
+        timeout: Math.max(1, Preferences.screenTimeout)
+        respectInhibitors: true
+        property bool turnedOff: false
 
-            screen: modelData
+        function setDisplay(enabled) {
+            const state = enabled ? "on" : "off"
+            if (Hyprland.usingLua)
+                Quickshell.execDetached(["hyprctl", "eval", "hl.dispatch(hl.dsp.dpms({ action = '" + state + "' }))"])
+            else
+                Hyprland.dispatch("dpms " + state)
+        }
 
-            anchors {
-                top: true
-                bottom: true
-                left: true
-                right: true
+        onIsIdleChanged: {
+            if (isIdle && enabled) {
+                setDisplay(false)
+                turnedOff = true
+            } else if (turnedOff) {
+                setDisplay(true)
+                turnedOff = false
             }
-
-            color: "transparent"
-            focusable: launcher.open || clipboard.open || quicksettings.open
-
-            WlrLayershell.keyboardFocus:
-                launcher.open || clipboard.open || quicksettings.open
-                    ? WlrKeyboardFocus.Exclusive
-                    : WlrKeyboardFocus.None
-
-            Component.onCompleted: {
-                if (root.activeLauncher === null)
-                    root.activeLauncher = launcher
-
-                if (root.activeQuickSettings === null)
-                    root.activeQuickSettings = quicksettings
-            }
-
-            function syncOverlayFocus() {
-                focusClearDelay.stop()
-
-                if (!launcher.open && !clipboard.open && !quicksettings.open) {
-                    focusGrabDelay.stop()
-                    focusGrabReady = false
-                    return
-                }
-
-                focusGrabReady = false
-                focusGrabDelay.restart()
-
-                Qt.callLater(function() {
-                    if (!launcher.open && !clipboard.open && !quicksettings.open)
-                        return
-
-                    window.requestActivate()
-
-                    if (clipboard.open)
-                        clipboard.focusSearch()
-                    else if (launcher.open)
-                        launcher.focusSearch()
-                    else
-                        quicksettings.focusPanel()
-                })
-            }
-
-            Timer {
-                id: focusGrabDelay
-                interval: 180
-                repeat: false
-
-                onTriggered: {
-                    if (launcher.open || clipboard.open || quicksettings.open)
-                        window.focusGrabReady = true
-                }
-            }
-
-            Timer {
-                id: focusClearDelay
-                interval: 120
-                repeat: false
-
-                onTriggered: {
-                    if (launcher.open)
-                        launcher.hide()
-
-                    if (clipboard.open)
-                        clipboard.hide()
-
-                    if (quicksettings.open)
-                        quicksettings.hide()
-
-                    window.focusGrabReady = false
-                }
-            }
-
-            HyprlandFocusGrab {
-                id: overlayFocusGrab
-                windows: [window]
-
-                active: (launcher.open || clipboard.open || quicksettings.open)
-                    && window.focusGrabReady
-
-                onCleared: {
-                    if (!window.focusGrabReady)
-                        return
-
-                    window.focusGrabReady = false
-                    focusClearDelay.restart()
-                }
-            }
-
-            LauncherIpc {
-                launcher: launcher
-                enabled: root.activeLauncher === launcher
-            }
-
-            ClipboardIpc {
-                clipboard: clipboard
-                enabled: root.activeLauncher === launcher
-            }
-
-            Connections {
-                target: launcher
-
-                function onSettingsRequested() {
-                    if (launcher.open)
-                        launcher.hide()
-
-                    if (clipboard.open)
-                        clipboard.hide()
-
-                    if (quicksettings.open)
-                        quicksettings.hide()
-
-                    if (settings.windowShown) {
-                        settings.hideImmediately()
-                        Qt.callLater(function() {
-                            settings.show()
-                        })
-                    } else {
-                        settings.show()
-                    }
-                }
-
-                function onOpenChanged() {
-                    if (launcher.open) {
-                        if (clipboard.open)
-                            clipboard.hide()
-
-                        if (quicksettings.open)
-                            quicksettings.hide()
-                    }
-
-                    window.syncOverlayFocus()
-                }
-            }
-
-            Connections {
-                target: clipboard
-
-                function onOpenChanged() {
-                    if (clipboard.open) {
-                        if (launcher.open)
-                            launcher.hide()
-
-                        if (quicksettings.open)
-                            quicksettings.hide()
-                    }
-
-                    window.syncOverlayFocus()
-                }
-            }
-
-            Connections {
-                target: quicksettings
-
-                function onOpenChanged() {
-                    if (quicksettings.open) {
-                        if (launcher.open)
-                            launcher.hide()
-
-                        if (clipboard.open)
-                            clipboard.hide()
-                    }
-
-                    window.syncOverlayFocus()
-                }
-            }
-
-            Connections {
-                target: settings
-
-                function onOpenChanged() {
-                    if (settings.open) {
-                        if (launcher.open)
-                            launcher.hide()
-
-                        if (clipboard.open)
-                            clipboard.hide()
-
-                        if (quicksettings.open)
-                            quicksettings.hide()
-                    }
-                }
-            }
-
-            mask: Region {
-                Region {
-                    x: launcher.x
-                    y: launcher.y
-                    width: launcher.open ? launcher.width : 0
-                    height: launcher.open ? launcher.height : 0
-                }
-
-                Region {
-                    x: clipboard.x
-                    y: clipboard.y
-                    width: clipboard.open ? clipboard.width : 0
-                    height: clipboard.open ? clipboard.height : 0
-                }
-
-                Region {
-                    x: quicksettings.x
-                    y: quicksettings.y
-                    width: quicksettings.visible ? quicksettings.width : 0
-                    height: quicksettings.visible ? quicksettings.height : 0
-                }
-            }
-
-            Launcher {
-                id: launcher
-            }
-
-            Clipboard {
-                id: clipboard
-            }
-
-            QuickSettings {
-                id: quicksettings
+        }
+        onEnabledChanged: {
+            if (!enabled && turnedOff) {
+                setDisplay(true)
+                turnedOff = false
             }
         }
     }

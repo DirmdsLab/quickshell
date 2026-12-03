@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+session_locale=${LC_ALL:-${LC_MESSAGES:-${LANG:-C}}}
+export LC_ALL=C
+
+has() { command -v "$1" >/dev/null 2>&1; }
+die() { printf '%s\n' "$*" >&2; exit 1; }
+
+brightness_device() {
+    has brightnessctl || return 1
+    brightnessctl --class=backlight --machine-readable info 2>/dev/null
+}
+
+radio_status() {
+    has rfkill || return 0
+    rfkill --noheadings --raw --output TYPE,SOFT 2>/dev/null |
+        awk '$1 ~ /^(wlan|bluetooth|wwan)$/ { found = 1; if ($2 != "blocked") unblocked = 1 }
+             END { if (found) print (unblocked ? "off" : "on") }'
+}
+
+case "${1:-}" in
+    status)
+        if data=$(brightness_device); then
+            IFS=, read -r device class level percent maximum <<< "$data"
+            printf 'brightness=%s\n' "${percent%%%}"
+        fi
+        if radios=$(radio_status); then
+            printf 'airplane=%s\n' "$radios"
+        fi
+        if has powerprofilesctl && profile=$(timeout 3 powerprofilesctl get 2>/dev/null); then
+            printf 'profile=%s\n' "$profile"
+        fi
+        if has nmcli; then
+            if internet=$(nmcli networking 2>/dev/null); then
+                printf 'internet=%s\n' "$internet"
+            fi
+            wifi_ap=$(nmcli -t -e no -f GENERAL.DEVICE,GENERAL.TYPE,WIFI-PROPERTIES.AP device show 2>/dev/null |
+                awk -F: '/^GENERAL.DEVICE:/ { device = $2 }
+                         /^GENERAL.TYPE:/ { wifi = ($2 == "wifi") }
+                         wifi && /^WIFI-PROPERTIES.AP:yes$/ { printf "%s%s", separator, device; separator = "," }' || true)
+            printf 'hotspot=%s\n' "$wifi_ap"
+        fi
+        if has canberra-gtk-play; then printf 'sound=yes\n'; fi
+        if has nm-connection-editor; then printf 'networkEditor=yes\n'; fi
+        if has blueman-manager; then printf 'bluetoothManager=yes\n'; fi
+        if has flatseal; then printf 'permissions=yes\n'; fi
+        if has awww || has swww || has hyprpaper; then printf 'wallpaper=yes\n'; fi
+        if has hyprlock || has loginctl; then printf 'lock=yes\n'; fi
+        printf 'storage=%s\n' "$(df -hP -- "$HOME" | awk 'NR == 2 { print $3 " used / " $2 " · " $4 " free" }')"
+        printf 'kernel=%s\n' "$(uname -sr)"
+        printf 'architecture=%s\n' "$(uname -m)"
+        printf 'host=%s\n' "$(hostname)"
+        printf 'locale=%s\n' "$session_locale"
+        printf 'timezone=%s\n' "$(date +'%Z (%z)')"
+        for manager in discover gnome-software pamac-manager; do
+            if has "$manager"; then
+                printf 'updates=%s\n' "$manager"
+                break
+            fi
+        done
+        if [[ -r /etc/os-release ]]; then
+            . /etc/os-release
+            printf 'system=%s\n' "${PRETTY_NAME:-Linux}"
+        fi
+        ;;
+    brightness)
+        [[ "${2:-}" =~ ^[0-9]{1,3}$ ]] && (( $2 >= 1 && $2 <= 100 )) || die "Invalid brightness level."
+        brightnessctl --class=backlight --min-value=1 set "$2%"
+        ;;
+    networking)
+        case "${2:-}" in
+            on|off) nmcli -w 10 networking "$2" ;;
+            *) die "Invalid networking state." ;;
+        esac
+        ;;
+    hotspot-on)
+        adapter="${2:?Missing wireless adapter}"
+        uuid=$(nmcli -g connection.uuid connection show id 'UwU Hotspot' 2>/dev/null | head -n 1 || true)
+        mode=""
+        if [[ -n "$uuid" ]]; then
+            mode=$(nmcli -g 802-11-wireless.mode connection show uuid "$uuid" 2>/dev/null || true)
+        fi
+        if [[ "$mode" == ap ]]; then
+            nmcli -w 25 connection up uuid "$uuid" ifname "$adapter"
+        else
+            nmcli -w 25 device wifi hotspot ifname "$adapter" con-name 'UwU Hotspot' ssid 'UwU Hotspot'
+        fi
+        ;;
+    hotspot-password)
+        adapter="${2:?Missing wireless adapter}"
+        nmcli -w 5 device wifi show-password ifname "$adapter" |
+            sed -n 's/^Password: *//p'
+        ;;
+    hotspot-off)
+        adapter="${2:?Missing wireless adapter}"
+        uuid=$(nmcli -g GENERAL.CON-UUID device show "$adapter")
+        [[ -n "$uuid" && "$uuid" != -- ]] || die "No active hotspot was found."
+        mode=$(nmcli -g 802-11-wireless.mode connection show uuid "$uuid")
+        [[ "$mode" == ap ]] || die "The device is no longer running a hotspot."
+        nmcli -w 15 connection down uuid "$uuid"
+        ;;
+    airplane)
+        case "${2:-}" in
+            on) operation=block ;;
+            off) operation=unblock ;;
+            *) die "Invalid airplane mode." ;;
+        esac
+        radios=$(rfkill --noheadings --raw --output TYPE | sort -u)
+        found=0
+        while IFS= read -r radio; do
+            case "$radio" in
+                wlan|bluetooth|wwan)
+                    rfkill "$operation" "$radio"
+                    found=1
+                    ;;
+            esac
+        done <<< "$radios"
+        (( found )) || die "No wireless radios were found."
+        ;;
+    profile)
+        case "${2:-}" in
+            power-saver|balanced|performance) powerprofilesctl set "$2" ;;
+            *) die "Unknown power profile." ;;
+        esac
+        ;;
+    wallpaper)
+        path="${2:?Missing wallpaper path}"
+        [[ -f "$path" && -r "$path" ]] || die "The wallpaper image could not be read."
+        if has awww && awww query >/dev/null 2>&1; then
+            awww img "$path"
+        elif has swww && swww query >/dev/null 2>&1; then
+            swww img "$path"
+        elif has hyprpaper; then
+            shift 2
+            if (( $# == 0 )); then set -- ""; fi
+            for monitor in "$@"; do
+                reply=$(hyprctl hyprpaper wallpaper "$monitor,$path") || die "$reply"
+                if [[ "$reply" != ok ]]; then
+                    hyprctl hyprpaper preload "$path" >/dev/null 2>&1 || true
+                    reply=$(hyprctl hyprpaper wallpaper "$monitor,$path") || die "$reply"
+                    [[ "$reply" == ok ]] || die "$reply"
+                fi
+            done
+        else
+            die "Start awww-daemon, swww-daemon, or hyprpaper to change the wallpaper."
+        fi
+        ;;
+    run)
+        shift
+        exec "$@"
+        ;;
+    lock)
+        if has hyprlock; then
+            exec hyprlock
+        fi
+        exec loginctl lock-session
+        ;;
+    *)
+        die "Unknown system action."
+        ;;
+esac

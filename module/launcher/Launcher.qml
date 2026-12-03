@@ -2,11 +2,14 @@ import QtQuick
 import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
+import "../../core"
+import "../../ui"
 
 Item {
     id: root
 
     property bool open: false
+    readonly property bool modalInteraction: confirmationPopup.visible || bootNextAuthorizing
 
     property var pendingCommand: null
     property int confirmationSeconds: 15
@@ -798,7 +801,7 @@ Item {
 
     Behavior on offsetScale {
         NumberAnimation {
-            duration: root.open ? 600 : 480
+            duration: root.open ? 280 : 220
             easing.type: Easing.InOutCubic
         }
     }
@@ -935,6 +938,11 @@ Item {
         Canvas {
             id: launcherBackgroundCanvas
 
+            Connections {
+                target: Theme
+                function onDarkChanged() { launcherBackgroundCanvas.requestPaint() }
+            }
+
             x: -launcherPanelBackground.sideCurve
             y: 0
             width: root.width + launcherPanelBackground.sideCurve * 2
@@ -976,7 +984,7 @@ Item {
                 )
                 context.closePath()
 
-                context.fillStyle = "#202020"
+                context.fillStyle = Theme.surfaceContainer
                 context.fill()
 
                 // Keep the screen-edge seam free of an extra border.
@@ -996,7 +1004,7 @@ Item {
                     width, bottom
                 )
 
-                context.strokeStyle = "#404040"
+                context.strokeStyle = Theme.outlineVariant
                 context.lineWidth = 1
                 context.stroke()
             }
@@ -1026,8 +1034,10 @@ Item {
                     ? "Search commands..."
                     : "Search applications..."
 
-            color: "#FFFFFF"
-            placeholderTextColor: "#888888"
+            color: Theme.surfaceText
+            placeholderTextColor: Theme.surfaceVariantText
+            selectionColor: Theme.primary
+            selectedTextColor: Theme.primaryText
 
             font.pixelSize: 16
 
@@ -1036,13 +1046,13 @@ Item {
             background: Rectangle {
                 radius: 14
 
-                color: "#303030"
+                color: Theme.surfaceHigh
 
                 border.width: 1
 
                 border.color: search.activeFocus
-                    ? "#7188F8"
-                    : "#444444"
+                    ? Theme.primary
+                    : Theme.outlineVariant
 
                 Behavior on border.color {
                     ColorAnimation {
@@ -1102,7 +1112,7 @@ Item {
             width: parent.width
             visible: root.bootNextMode && root.bootNextError.length > 0
             text: root.bootNextError
-            color: "#ff9b9b"
+            color: Theme.error
             font.pixelSize: 12
             wrapMode: Text.Wrap
         }
@@ -1239,10 +1249,10 @@ Item {
                 highlight: Rectangle {
                     radius: 12
 
-                    color: "#3A3A3A"
+                    color: Theme.secondaryContainer
 
                     border.width: 1
-                    border.color: "#7188F8"
+                    border.color: Theme.primary
                 }
 
                 onCountChanged: {
@@ -1282,7 +1292,7 @@ Item {
                         spacing: 12
 
 
-                        Image {
+                        ThemedIcon {
                             id: appIcon
 
                             property bool fallbackActive: false
@@ -1292,7 +1302,7 @@ Item {
 
                             anchors.verticalCenter: parent.verticalCenter
 
-                            source: fallbackActive
+                            artwork: fallbackActive
                                 ? root.missingIconSource
                                 : root.entryIconSource(
                                     appDelegate.modelData
@@ -1329,7 +1339,7 @@ Item {
 
                                 text: appDelegate.modelData.name
 
-                                color: "#FFFFFF"
+                                color: Theme.surfaceText
                                 font.pixelSize: 15
 
                                 elide: Text.ElideRight
@@ -1343,8 +1353,8 @@ Item {
                                     || appDelegate.modelData.id
 
                                 color: appDelegate.modelData.isCurrent
-                                    ? "#9EEAF3"
-                                    : "#999999"
+                                    ? Theme.primary
+                                    : Theme.surfaceVariantText
                                 font.pixelSize: 12
 
                                 elide: Text.ElideRight
@@ -1475,7 +1485,7 @@ Item {
                             ? "No applications found"
                             : "No desktop applications available")
 
-                color: "#909090"
+                color: Theme.surfaceVariantText
                 font.pixelSize: 14
 
                 horizontalAlignment: Text.AlignHCenter
@@ -1531,15 +1541,15 @@ Item {
         }
 
         Overlay.modal: Rectangle {
-            color: "#99000000"
+            color: Theme.scrim
         }
 
         background: Rectangle {
             radius: 22
-            color: "#171d1d"
+            color: Theme.surfaceContainer
 
             border.width: 1
-            border.color: "#384141"
+            border.color: Theme.outlineVariant
         }
 
         onClosed: {
@@ -1611,7 +1621,7 @@ Item {
                     root.pendingCommand
                 )
 
-                color: "#edf4f4"
+                color: Theme.surfaceText
                 font.pixelSize: 21
                 font.weight: Font.DemiBold
 
@@ -1623,7 +1633,7 @@ Item {
 
                 text: root.confirmationDescription(root.pendingCommand)
 
-                color: "#aab8b8"
+                color: Theme.surfaceVariantText
                 font.pixelSize: 13
 
                 wrapMode: Text.Wrap
@@ -1636,7 +1646,7 @@ Item {
                     + root.confirmationSeconds
                     + " seconds"
 
-                color: "#9eeaf3"
+                color: Theme.primary
                 font.pixelSize: 13
             }
 
@@ -1666,21 +1676,21 @@ Item {
                         radius: 12
 
                         color: noButton.down
-                            ? "#3a4747"
+                            ? Theme.surfaceHighest
                             : !root.confirmationYesSelected
-                                ? "#34484a"
-                                : "#293333"
+                                ? Theme.secondaryContainer
+                                : Theme.surfaceHigh
 
                         border.width: 1
                         border.color: !root.confirmationYesSelected
-                            ? "#9eeaf3"
-                            : "#465252"
+                            ? Theme.primary
+                            : Theme.outlineVariant
                     }
 
                     contentItem: Text {
                         text: noButton.text
 
-                        color: "#e5eeee"
+                        color: Theme.surfaceText
                         font.pixelSize: 14
                         font.weight: Font.Medium
 
@@ -1706,21 +1716,21 @@ Item {
                         radius: 12
 
                         color: yesButton.down
-                            ? "#83d4df"
+                            ? Theme.primaryContainer
                             : root.confirmationYesSelected
-                                ? "#83d4df"
-                                : "#293333"
+                                ? Theme.primaryContainer
+                                : Theme.surfaceHigh
 
                         border.width: root.confirmationYesSelected ? 1 : 0
-                        border.color: "#9eeaf3"
+                        border.color: Theme.primary
                     }
 
                     contentItem: Text {
                         text: yesButton.text
 
                         color: root.confirmationYesSelected
-                            ? "#172222"
-                            : "#aab8b8"
+                            ? Theme.primaryContainerText
+                            : Theme.surfaceVariantText
                         font.pixelSize: 14
                         font.weight: Font.DemiBold
 
