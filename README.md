@@ -26,15 +26,27 @@ and then move it into the panel. Move away to dismiss the panel.
 
 | Menu | Edge target |
 | --- | --- |
+| Workspaces | Top-left 96 logical pixels |
 | Navbar | Top-right 96 logical pixels |
 | Quick Settings | Bottom-right 152 logical pixels |
-| Launcher | Bottom-center 220 logical pixels |
+| Launcher | Left 110 logical pixels of the bottom-center target |
+| Clipboard | Right 110 logical pixels of the bottom-center target |
 
 Targets scale down on narrow outputs. Navbar slides down from the top-right
 corner, and Quick Settings slides up from the bottom-right corner. Their curved
 edges merge with the screen edge while open. A closed panel uses no screen
 reservation, and the edge targets are transparent. Edge hover can be switched off in
 **Settings → Appearance**. An IPC-opened panel can also be closed with Escape.
+
+## Workspace overview
+
+Hover at the top-left edge to see the workspaces reported by Hyprland across
+connected displays. Click a card to switch; the panel closes with an eased
+slide and Hyprland applies its configured workspace transition. Window
+thumbnails are captured while their cards are in view when the compositor
+exposes the window capture protocol. Window positions, titles and icons provide
+a fallback. The overview includes existing empty workspaces reported by the
+compositor.
 
 ## Shortcut commands
 
@@ -48,6 +60,7 @@ choice. `toggle` is the default when the action is omitted from `UwU-shell`.
 | Quick Settings | `qs ipc call quicksettings toggle` | `open`, `close`, `focus` |
 | Navbar | `qs ipc call navbar toggle` | `open`, `close`, `focus` |
 | Settings | `qs ipc call settings toggle` | `open`, `close`, `focus` |
+| Workspaces | `qs ipc call workspaces toggle` | `open`, `close`, `focus` |
 
 Example with the existing wrapper:
 

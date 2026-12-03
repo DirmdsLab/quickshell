@@ -10,6 +10,7 @@ import "launcher"
 import "clipboard"
 import "quicksettings"
 import "navbar"
+import "workspaces"
 
 PanelWindow {
     id: root
@@ -22,11 +23,13 @@ PanelWindow {
     property string menu: ""
     property bool hoverOpened: false
     property bool grabReady: false
-    readonly property bool edgesEnabled: Preferences.edgeHover && !settingsOpen && menu !== "clipboard"
+    readonly property bool edgesEnabled: Preferences.edgeHover && !settingsOpen
     readonly property bool modalLauncher: menu === "launcher" && launcher.modalInteraction
     readonly property bool overMenu: {
         switch (menu) {
         case "launcher": return launcherPointer.hovered || launcherEdge.hovered || modalLauncher
+        case "clipboard": return clipboardPointer.hovered || clipboardEdge.hovered
+        case "workspaces": return workspaces.hovered || workspacesEdge.hovered
         case "quicksettings": return quicksettings.hovered || quickEdge.hovered
         case "navbar": return navbar.hovered || navbarEdge.hovered
         default: return false
@@ -42,10 +45,10 @@ PanelWindow {
     WlrLayershell.namespace: "uwu-overlay"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: !menu ? WlrKeyboardFocus.None
-        : (!hoverOpened || menu === "launcher") ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
+        : (!hoverOpened || menu === "launcher" || menu === "clipboard") ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
     color: "transparent"
     visible: Preferences.edgeHover || !!menu || launcher.visible || clipboard.visible
-        || quicksettings.visible || navbar.visible
+        || quicksettings.visible || navbar.visible || workspaces.visible
 
     function itemFor(name) {
         switch (name) {
@@ -53,6 +56,7 @@ PanelWindow {
         case "clipboard": return clipboard
         case "quicksettings": return quicksettings
         case "navbar": return navbar
+        case "workspaces": return workspaces
         default: return null
         }
     }
@@ -78,6 +82,7 @@ PanelWindow {
         if (previous)
             previous.hide()
         itemFor(name).show()
+        updateHoverClose()
         Qt.callLater(() => {
             if (root.menu === name)
                 root.focusMenu(name)
@@ -162,6 +167,18 @@ PanelWindow {
             height: launcherEdge.height
         }
         Region {
+            x: Math.round(clipboardEdge.x)
+            y: Math.round(clipboardEdge.y)
+            width: root.edgesEnabled ? Math.round(clipboardEdge.width) : 0
+            height: clipboardEdge.height
+        }
+        Region {
+            x: Math.round(workspacesEdge.x)
+            y: Math.round(workspacesEdge.y)
+            width: root.edgesEnabled ? Math.round(workspacesEdge.width) : 0
+            height: workspacesEdge.height
+        }
+        Region {
             x: Math.round(quickEdge.x)
             y: Math.round(quickEdge.y)
             width: root.edgesEnabled ? Math.round(quickEdge.width) : 0
@@ -200,6 +217,13 @@ PanelWindow {
             bottomLeftRadius: navbar.cornerRadius
         }
         Region {
+            x: Math.round(workspaces.x)
+            y: Math.round(workspaces.y)
+            width: workspaces.open ? Math.round(workspaces.width) : 0
+            height: workspaces.open ? Math.round(workspaces.height) : 0
+            bottomRightRadius: workspaces.cornerRadius
+        }
+        Region {
             width: root.modalLauncher ? root.width : 0
             height: root.modalLauncher ? root.height : 0
         }
@@ -219,6 +243,16 @@ PanelWindow {
     Clipboard {
         id: clipboard
         onOpenChanged: if (!open) root.menuClosed("clipboard")
+
+        HoverHandler {
+            id: clipboardPointer
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        }
+    }
+
+    WorkspaceOverview {
+        id: workspaces
+        onOpenChanged: if (!open) root.menuClosed("workspaces")
     }
 
     QuickSettings {
@@ -243,11 +277,31 @@ PanelWindow {
     EdgeTrigger {
         id: launcherEdge
         anchors.bottom: parent.bottom
-        anchors.horizontalCenter: parent.horizontalCenter
-        width: Math.min(220, parent.width / 2)
+        anchors.right: parent.horizontalCenter
+        width: Math.floor(Math.min(110, parent.width / 4))
         height: 4
         available: root.edgesEnabled
         onEntered: root.openMenu("launcher", true)
+    }
+
+    EdgeTrigger {
+        id: clipboardEdge
+        anchors.bottom: parent.bottom
+        anchors.left: parent.horizontalCenter
+        width: launcherEdge.width
+        height: launcherEdge.height
+        available: root.edgesEnabled
+        onEntered: root.openMenu("clipboard", true)
+    }
+
+    EdgeTrigger {
+        id: workspacesEdge
+        anchors.top: parent.top
+        anchors.left: parent.left
+        width: navbarEdge.width
+        height: navbarEdge.height
+        available: root.edgesEnabled
+        onEntered: root.openMenu("workspaces", true)
     }
 
     EdgeTrigger {

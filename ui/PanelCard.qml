@@ -7,6 +7,7 @@ FocusScope {
     property bool open: false
     property real progress: open ? 1 : 0
     property bool attachToBottom: false
+    property bool attachToLeft: false
     readonly property int cornerRadius: 27
     readonly property int edgeCurve: 18
     readonly property bool hovered: pointer.hovered
@@ -29,7 +30,7 @@ FocusScope {
     Canvas {
         id: background
 
-        x: -root.edgeCurve
+        x: root.attachToLeft ? -2 : -root.edgeCurve
         y: -root.edgeCurve
         width: root.width + root.edgeCurve + 2
         height: root.height + 2 * root.edgeCurve
@@ -53,8 +54,8 @@ FocusScope {
 
             context.clearRect(0, 0, width, height)
             context.save()
-            context.translate(0, curve + (root.attachToBottom ? bottom : 0))
-            context.scale(1, root.attachToBottom ? -1 : 1)
+            context.translate(root.attachToLeft ? right + 2 : 0, curve + (root.attachToBottom ? bottom : 0))
+            context.scale(root.attachToLeft ? -1 : 1, root.attachToBottom ? -1 : 1)
 
             function traceFreeEdges() {
                 context.moveTo(0, -2)

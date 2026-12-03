@@ -93,6 +93,14 @@ ShellRoot {
         function focus(): void { if (root.commandOverlay) root.commandOverlay.focusMenu("navbar") }
     }
 
+    IpcHandler {
+        target: "workspaces"
+        function toggle(): void { if (root.commandOverlay) root.commandOverlay.toggleMenu("workspaces") }
+        function open(): void { if (root.commandOverlay) root.commandOverlay.openMenu("workspaces", false) }
+        function close(): void { if (root.commandOverlay) root.commandOverlay.closeMenu("workspaces") }
+        function focus(): void { if (root.commandOverlay) root.commandOverlay.focusMenu("workspaces") }
+    }
+
     Variants {
         id: overlays
         model: Quickshell.screens
