@@ -15,8 +15,8 @@ AbstractButton {
     property bool captureAllowed: false
     property int captureLimit: 6
 
-    readonly property var windows: workspace ? workspace.toplevels.values.filter(window =>
-        window && window.lastIpcObject?.mapped !== false) : []
+    required property var windows
+    signal windowMenuRequested()
     readonly property string workspaceName: workspace?.name || ""
     readonly property string displayName: /^\d+$/.test(workspaceName) ? "Workspace " + workspaceName
         : workspaceName === "special" ? "Special workspace" : workspaceName.replace(/^special:/, "")
@@ -37,10 +37,17 @@ AbstractButton {
     }
 
     text: displayName
-    Accessible.name: [displayName, monitorName, focusedWorkspace ? "Current workspace" : ""].filter(Boolean).join(", ")
+    Accessible.name: [displayName, monitorName, focusedWorkspace ? "Current workspace" : "",
+        windows.length > 1 ? windows.length + " windows" : ""].filter(Boolean).join(", ")
     hoverEnabled: true
     focusPolicy: Qt.NoFocus
     padding: 0
+
+    TapHandler {
+        acceptedButtons: Qt.RightButton
+        enabled: root.enabled && root.windows.length > 1
+        onTapped: root.windowMenuRequested()
+    }
 
     function windowBounds(window, index) {
         const info = window.lastIpcObject
@@ -175,6 +182,35 @@ AbstractButton {
                 text: "Empty workspace"
                 muted: true
                 font.pixelSize: 11
+            }
+        }
+
+        Rectangle {
+            visible: root.windows.length > 1
+            anchors.top: parent.top
+            anchors.right: parent.right
+            anchors.margins: 13
+            width: dots.width + 12
+            height: 18
+            radius: height / 2
+            color: Theme.surfaceContainer
+            border.color: Theme.outlineVariant
+            border.width: 1
+
+            Row {
+                id: dots
+                anchors.centerIn: parent
+                spacing: 3
+
+                Repeater {
+                    model: Math.min(3, root.windows.length)
+                    delegate: Rectangle {
+                        width: 4
+                        height: 4
+                        radius: 2
+                        color: Theme.primary
+                    }
+                }
             }
         }
 

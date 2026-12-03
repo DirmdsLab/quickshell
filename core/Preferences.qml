@@ -12,7 +12,7 @@ Item {
     property bool edgeHover: true
     property int workspaceOpacity: 63
     property string workspaceBlue: "azure"
-    readonly property var workspaceBlues: ["sky", "azure", "indigo"]
+    readonly property var workspaceBlues: ["sky", "azure", "indigo", "blue"]
     property bool doNotDisturb: false
     property bool keepHistory: true
     property bool notificationSound: false

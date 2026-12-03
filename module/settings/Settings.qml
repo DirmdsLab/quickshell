@@ -241,25 +241,40 @@ FloatingWindow {
                 }
             }
 
-            SettingRow {
+            Rectangle {
                 Layout.fillWidth: true
-                label: "Workspace background"
-                detail: "Blue tint for the full-screen overview."
+                implicitHeight: workspaceBackground.implicitHeight + 12
+                radius: 20
+                color: Theme.surfaceLow
 
-                ChoiceBox {
-                    Layout.preferredWidth: 124
-                    model: ["Sky", "Azure", "Indigo"]
-                    currentIndex: Preferences.workspaceBlues.indexOf(Preferences.workspaceBlue)
-                    onActivated: index => Preferences.setWorkspaceBlue(Preferences.workspaceBlues[index])
+                ColumnLayout {
+                    id: workspaceBackground
+                    anchors.fill: parent
+                    anchors.margins: 6
+                    spacing: 4
+
+                    SettingRow {
+                        Layout.fillWidth: true
+                        label: "Workspace background"
+                        detail: "Blue tint and opacity for the full-screen overview."
+
+                        ChoiceBox {
+                            Layout.preferredWidth: 124
+                            model: Preferences.workspaceBlues.map(shade => shade.charAt(0).toUpperCase() + shade.slice(1))
+                            currentIndex: Preferences.workspaceBlues.indexOf(Preferences.workspaceBlue)
+                            onActivated: index => Preferences.setWorkspaceBlue(Preferences.workspaceBlues[index])
+                        }
+                    }
+
+                    LevelSlider {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 10
+                        Layout.rightMargin: 10
+                        label: "Opacity"
+                        level: Preferences.workspaceOpacity
+                        onAdjusted: value => Preferences.setWorkspaceOpacity(value)
+                    }
                 }
-            }
-
-            LevelSlider {
-                Layout.fillWidth: true
-                Layout.margins: 10
-                label: "Opacity"
-                level: Preferences.workspaceOpacity
-                onAdjusted: value => Preferences.setWorkspaceOpacity(value)
             }
 
             SettingRow {

@@ -23,8 +23,9 @@ same commands. Keep the executable permissions on the scripts in `scripts/`.
 
 The targets are four logical pixels high. Rest the mouse at the edge briefly
 and then move it into the panel. Move away to dismiss a small panel. The
-full-screen workspace overview stays open until you select a workspace, use
-its close button, click the backdrop outside the grid, or press Escape.
+full-screen workspace overview closes when you select a workspace, click the
+backdrop outside the grid, press Escape, or leave and hover again at the
+top-left edge.
 
 | Menu | Edge target |
 | --- | --- |
@@ -43,14 +44,19 @@ reservation, and the edge targets are transparent. Edge hover can be switched of
 ## Workspace overview
 
 Hover at the top-left edge to open the full-screen overview on the current
-monitor. Hyprland's workspaces are grouped into **Regular workspaces** and
-**Special workspaces**. Click a card or use the arrow keys and Enter to switch.
-Choosing a regular workspace closes any open special workspace on the relevant
-source and destination monitors before activating the regular workspace.
+monitor. A thin line separates regular workspaces above from special workspaces
+below when both groups exist. Click a card or use the arrow keys and Enter to
+switch. Choosing a regular workspace closes any open special workspace on the
+relevant source and destination monitors before activating the regular workspace.
+
+A card with multiple windows shows up to three dots at its top-right corner.
+Right-click that card to open its full window list, including windows beyond the
+three-dot indicator. Select a window to activate its workspace and focus it.
+Cards with zero or one window skip the window menu.
 
 The reveal expands from the corner with a light sweep and staggered cards.
-In **Settings → Appearance → Workspace background**, pick **Sky**, **Azure**, or
-**Indigo** and adjust **Opacity** from 0 to 100%. Both values are saved with the
+In **Settings → Appearance → Workspace background**, pick **Sky**, **Azure**,
+**Indigo**, or **Blue** and adjust **Opacity** from 0 to 100%. Both values are saved with the
 other shell preferences. The default is Azure at 63% opacity.
 
 The preview captures a still frame for each available window as its card comes
@@ -105,8 +111,7 @@ use the same special-workspace closing behavior as clicking a card.
 | Pick a blue tint | `qs ipc call appearance setWorkspaceBlue azure` |
 | Set screen timeout in seconds | `qs ipc call appearance setScreenTimeout 300` |
 
-Theme values are `light` and `dark`. Tint values are `sky`, `azure`, and
-`indigo`. Screen timeout values are `0` (off), `60`, `180`, `300`, `600`,
+Theme values are `light` and `dark`. Tint values are `sky`, `azure`, `indigo`, and `blue`. Screen timeout values are `0` (off), `60`, `180`, `300`, `600`,
 and `900`. Use a positive or negative delta to raise or lower a level.
 
 ### Quick Settings and system controls

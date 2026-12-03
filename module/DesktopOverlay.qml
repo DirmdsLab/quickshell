@@ -306,13 +306,17 @@ PanelWindow {
         z: 11
         width: navbarEdge.width
         height: navbarEdge.height
-        available: root.edgesEnabled && root.workspaceHoverArmed
+        available: Preferences.edgeHover && !root.settingsOpen && root.workspaceHoverArmed
+            && (root.edgesEnabled || workspaces.open)
         onHoveredChanged: if (!hovered) root.workspaceHoverArmed = true
         onEntered: {
-            if (root.menu && !root.hoverOpened)
-                return
-            root.workspaceHoverArmed = false
-            root.openMenu("workspaces", true)
+            if (workspaces.open) {
+                root.workspaceHoverArmed = false
+                workspaces.hide()
+            } else if (!root.modalLauncher && (!root.menu || root.hoverOpened)) {
+                root.workspaceHoverArmed = false
+                root.openMenu("workspaces", true)
+            }
         }
     }
 

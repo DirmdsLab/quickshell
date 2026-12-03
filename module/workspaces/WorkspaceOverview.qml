@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls.Basic
-import QtQuick.Layouts
 import Quickshell
 import Quickshell.Hyprland
 import "../../core"
@@ -19,12 +18,12 @@ FocusScope {
     readonly property real backdropOpacity: Preferences.workspaceOpacity / 100
     readonly property color backdropColor: {
         const index = Math.max(0, Preferences.workspaceBlues.indexOf(Preferences.workspaceBlue))
-        return (Theme.dark ? ["#165278", "#173C78", "#26377D"] : ["#86C9EF", "#7CAFFF", "#9FAEFB"])[index]
+        return (Theme.dark ? ["#165278", "#173C78", "#26377D", "#16439A"] : ["#86C9EF", "#7CAFFF", "#9FAEFB", "#78A6FF"])[index]
     }
     readonly property real reveal: easeOut(phase(0, 0.83))
     readonly property real titleAnimation: easeOut(phase(0.17, 0.52))
     readonly property real pageMargin: Math.min(80, Math.max(18, width * 0.055))
-    readonly property real topMargin: Math.min(73, Math.max(28, height * 0.075))
+    readonly property real topMargin: Math.min(52, Math.max(22, height * 0.06))
 
     readonly property var listedWorkspaces: Hyprland.workspaces.values.filter(workspace => workspace && workspace.name)
     readonly property var regularWorkspaces: listedWorkspaces.filter(workspace => !workspaceSwitch.isSpecial(workspace.name))
@@ -48,22 +47,22 @@ FocusScope {
     readonly property int cellHeight: Math.max(124, Math.min(315, Math.round(cellWidth * 0.62 + 28)))
     readonly property var rows: {
         const result = []
-        const groups = [
-            { label: "Regular workspaces", workspaces: regularWorkspaces, firstIndex: 0 },
-            { label: "Special workspaces", workspaces: specialWorkspaces, firstIndex: regularWorkspaces.length }
-        ]
+        const groups = [regularWorkspaces, specialWorkspaces]
+        let firstIndex = 0
         for (const group of groups) {
-            if (group.workspaces.length === 0)
+            if (group.length === 0)
                 continue
-            result.push({ label: group.label, workspaces: [], firstIndex: group.firstIndex })
-            for (let index = 0; index < group.workspaces.length; index += columns)
-                result.push({ label: "", workspaces: group.workspaces.slice(index, index + columns),
-                    firstIndex: group.firstIndex + index })
+            if (result.length > 0)
+                result.push({ divider: true, workspaces: [], firstIndex: firstIndex })
+            for (let index = 0; index < group.length; index += columns)
+                result.push({ divider: false, workspaces: group.slice(index, index + columns),
+                    firstIndex: firstIndex + index })
+            firstIndex += group.length
         }
         return result
     }
     readonly property int visibleRows: Math.max(1, Math.min(
-        rows.filter(row => !row.label).length, Math.ceil(board.height / cellHeight) + 1))
+        rows.filter(row => !row.divider).length, Math.ceil(board.height / cellHeight) + 1))
     readonly property int captureLimit: Math.max(1, Math.min(6, Math.floor(24 / (columns * visibleRows))))
 
     anchors.fill: parent
@@ -86,7 +85,7 @@ FocusScope {
     function hide() { open = false }
 
     function focusPanel() {
-        if (open)
+        if (open && !windowMenu.visible)
             board.forceActiveFocus()
     }
 
@@ -100,7 +99,7 @@ FocusScope {
     function moveSelection(horizontal, vertical) {
         if (workspaces.length === 0)
             return
-        const relativeRows = rows.filter(row => !row.label)
+        const relativeRows = rows.filter(row => !row.divider)
         const currentRow = relativeRows.findIndex(row => selectedIndex >= row.firstIndex
             && selectedIndex < row.firstIndex + row.workspaces.length)
         if (vertical !== 0 && currentRow >= 0) {
@@ -115,13 +114,24 @@ FocusScope {
         scrollToSelection()
     }
 
-    function selectWorkspace(workspace) {
+    function windowsFor(workspace) {
+        return workspace ? workspace.toplevels.values.filter(window =>
+            window && window.lastIpcObject?.mapped !== false) : []
+    }
+
+    function openWindowMenu(card) {
+        if (open && card.windows.length > 1)
+            windowMenu.showFor(card.workspace, card.mapToItem(root, card.width - 8, 14))
+    }
+
+    function selectWorkspace(workspace, window) {
         if (!workspace || !open)
             return
         selectedWorkspace = workspace
-        hide()
         switchDelay.name = workspace.name
         switchDelay.monitorName = workspace.monitor?.name || ""
+        switchDelay.windowAddress = window?.address || window?.lastIpcObject?.address || ""
+        hide()
         switchDelay.restart()
     }
 
@@ -135,8 +145,10 @@ FocusScope {
     }
 
     onOpenChanged: {
-        if (!open)
+        if (!open) {
+            windowMenu.dismiss()
             return
+        }
         Hyprland.refreshToplevels()
         Qt.callLater(() => {
             if (!root.open)
@@ -152,8 +164,9 @@ FocusScope {
         id: switchDelay
         property string name: ""
         property string monitorName: ""
+        property string windowAddress: ""
         interval: 130
-        onTriggered: workspaceSwitch.switchTo(name, monitorName, root.sourceMonitor)
+        onTriggered: workspaceSwitch.switchTo(name, monitorName, root.sourceMonitor, windowAddress)
     }
 
     Behavior on progress {
@@ -214,44 +227,10 @@ FocusScope {
                 onClicked: root.hide()
             }
 
-            RowLayout {
-                id: header
-                x: root.pageMargin - 24 * (1 - root.titleAnimation)
-                y: root.topMargin
-                width: root.width - 2 * root.pageMargin
-                opacity: root.titleAnimation
-
-                PanelLabel {
-                    Layout.fillWidth: true
-                    text: "Workspaces"
-                    style: Text.Outline
-                    styleColor: Theme.surface
-                    font.pixelSize: Math.min(58, Math.max(28, root.width * 0.035))
-                    font.weight: Font.DemiBold
-                    elide: Text.ElideRight
-                }
-
-                ActionButton {
-                    text: root.width > 540 ? "Close  ·  Esc" : "×"
-                    enabled: root.open && root.titleAnimation > 0.7
-                    Accessible.name: "Close workspace overview"
-                    onClicked: root.hide()
-                }
-            }
-
-            Rectangle {
-                x: root.pageMargin
-                y: header.y + header.height + 14
-                width: (root.width - 2 * root.pageMargin) * root.easeOut(root.phase(0.23, 0.78))
-                height: 1
-                color: Theme.outlineVariant
-                opacity: root.titleAnimation
-            }
-
             ListView {
                 id: board
                 anchors.horizontalCenter: parent.horizontalCenter
-                y: header.y + header.height + 31
+                y: root.topMargin
                 width: root.columns * root.cellWidth
                 height: Math.max(0, root.height - y - root.topMargin * 0.55)
                 visible: count > 0
@@ -277,19 +256,17 @@ FocusScope {
                     required property var modelData
 
                     width: board.width
-                    height: modelData.label ? 38 : root.cellHeight
+                    height: modelData.divider ? 28 : root.cellHeight
 
-                    PanelLabel {
+                    Rectangle {
+                        visible: boardRow.modelData.divider
                         anchors.left: parent.left
-                        anchors.leftMargin: 3
+                        anchors.right: parent.right
+                        anchors.rightMargin: 12
                         anchors.verticalCenter: parent.verticalCenter
-                        text: boardRow.modelData.label
-                        visible: text.length > 0
-                        opacity: root.titleAnimation
-                        style: Text.Outline
-                        styleColor: Theme.surface
-                        font.pixelSize: 17
-                        font.weight: Font.DemiBold
+                        height: 1
+                        color: Theme.surfaceText
+                        opacity: root.titleAnimation * 0.4
                     }
 
                     Row {
@@ -315,6 +292,7 @@ FocusScope {
                                     y: (1 - card.cardMotion) * 40
                                 }
                                 workspace: modelData
+                                windows: root.windowsFor(workspace)
                                 highlighted: root.selectedWorkspace === workspace
                                     || (workspaceIndex === root.selectedIndex && board.activeFocus)
                                 enabled: root.open && cardMotion > 0.58
@@ -323,6 +301,7 @@ FocusScope {
                                     && boardRow.y + card.height > board.contentY
                                     && boardRow.y < board.contentY + board.height
                                 onClicked: root.selectWorkspace(workspace)
+                                onWindowMenuRequested: root.openWindowMenu(card)
                             }
                         }
                     }
@@ -338,5 +317,12 @@ FocusScope {
                 font.pixelSize: 16
             }
         }
+    }
+
+    WorkspaceWindowMenu {
+        id: windowMenu
+        entries: root.windowsFor(windowMenu.workspace)
+        onWindowSelected: window => root.selectWorkspace(windowMenu.workspace, window)
+        onDismissed: if (root.open) root.focusPanel()
     }
 }
