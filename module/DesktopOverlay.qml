@@ -95,6 +95,12 @@ PanelWindow {
             itemFor(name).hide()
     }
 
+    function switchWorkspace(name) {
+        if (menu && menu !== "workspaces")
+            closeMenu(menu)
+        workspaces.switchTo(name)
+    }
+
     function toggleMenu(name) {
         if (menu === name)
             closeMenu(name)
@@ -250,6 +256,7 @@ PanelWindow {
 
     WorkspaceOverview {
         id: workspaces
+        sourceMonitor: root.screen?.name || ""
         onOpenChanged: if (!open) root.menuClosed("workspaces")
     }
 

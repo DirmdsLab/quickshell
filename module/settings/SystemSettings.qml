@@ -14,6 +14,8 @@ ColumnLayout {
 
     spacing: 8
 
+    function choosePhoto() { photoDialog.open() }
+
     SystemClock {
         id: clock
         precision: SystemClock.Minutes
@@ -146,7 +148,7 @@ ColumnLayout {
                     ActionButton {
                         text: Preferences.hasProfilePhoto ? "Change photo" : "Choose photo"
                         enabled: !Preferences.profilePhotoBusy
-                        onClicked: photoDialog.open()
+                        onClicked: root.choosePhoto()
                     }
 
                     ActionButton {
@@ -231,13 +233,12 @@ ColumnLayout {
 
         ActionButton {
             text: "Open Home"
-            onClicked: SystemState.run("Open Home", ["xdg-open", Quickshell.env("HOME")])
+            onClicked: SystemState.openHome()
         }
 
         ActionButton {
             text: "Open Cache"
-            onClicked: SystemState.run("Open Cache", ["xdg-open",
-                Quickshell.env("XDG_CACHE_HOME") || Quickshell.env("HOME") + "/.cache"])
+            onClicked: SystemState.openCache()
         }
     }
 
@@ -275,12 +276,7 @@ ColumnLayout {
         ActionButton {
             text: "Open updates"
             enabled: !!SystemState.status.updates
-            onClicked: {
-                const manager = SystemState.status.updates
-                const args = manager === "discover" ? ["--mode", "update"]
-                    : manager === "gnome-software" ? ["--mode=updates"] : ["--updates"]
-                Quickshell.execDetached([manager].concat(args))
-            }
+            onClicked: SystemState.openUpdates()
         }
     }
 }

@@ -127,7 +127,7 @@ AbstractButton {
                         clip: true
 
                         Loader {
-                            id: stream
+                            id: snapshot
                             anchors.fill: parent
                             anchors.margins: 1
                             active: root.captureAllowed && !!tile.windowHandle && tile.index < root.captureLimit
@@ -145,7 +145,7 @@ AbstractButton {
                             width: Math.max(0, parent.width - 8)
                             spacing: 1
                             visible: opacity > 0 && tile.width > 22 && tile.height > 16
-                            opacity: 1 - stream.opacity
+                            opacity: 1 - snapshot.opacity
 
                             Image {
                                 Layout.alignment: Qt.AlignHCenter

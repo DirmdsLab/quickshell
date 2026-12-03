@@ -133,6 +133,23 @@ Item {
         return node ? node.description || node.nickname || node.name : "No audio device"
     }
 
+    function openHome() {
+        run("Open Home", ["xdg-open", Quickshell.env("HOME")])
+    }
+
+    function openCache() {
+        run("Open Cache", ["xdg-open", Quickshell.env("XDG_CACHE_HOME") || Quickshell.env("HOME") + "/.cache"])
+    }
+
+    function openUpdates() {
+        const manager = status.updates
+        if (!manager)
+            return
+        const args = manager === "discover" ? ["--mode", "update"]
+            : manager === "gnome-software" ? ["--mode=updates"] : ["--updates"]
+        Quickshell.execDetached([manager].concat(args))
+    }
+
     function lock() {
         Quickshell.execDetached([helper, "lock"])
     }

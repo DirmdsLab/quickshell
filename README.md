@@ -42,22 +42,31 @@ reservation, and the edge targets are transparent. Edge hover can be switched of
 
 ## Workspace overview
 
-Hover at the top-left edge to open the overview across the entire current
-monitor. The reveal expands from the corner, with a light sweep and staggered
-workspace cards. The grid includes workspaces reported by Hyprland across
-connected monitors, including existing empty workspaces. Click a card or use
-the arrow keys and Enter to switch. The overview animates out as Hyprland
-applies its configured workspace transition.
+Hover at the top-left edge to open the full-screen overview on the current
+monitor. Hyprland's workspaces are grouped into **Regular workspaces** and
+**Special workspaces**. Click a card or use the arrow keys and Enter to switch.
+Choosing a regular workspace closes any open special workspace on the relevant
+source and destination monitors before activating the regular workspace.
 
-The workspace cards use Quickshell's live window capture when the compositor
-exposes the window export protocol and supplies frames. Streams are limited
-to visible cards and capped per card to reduce graphics load. Otherwise, the
-workspace preview shows the window layout, titles and available app icons.
+The reveal expands from the corner with a light sweep and staggered cards.
+In **Settings → Appearance → Workspace background**, pick **Sky**, **Azure**, or
+**Indigo** and adjust **Opacity** from 0 to 100%. Both values are saved with the
+other shell preferences. The default is Azure at 63% opacity.
+
+The preview captures a still frame for each available window as its card comes
+into view. If a window cannot be captured, its layout, title and available icon
+remain visible. Capture is limited to visible cards to reduce graphics load.
 
 ## Shortcut commands
 
-Bind the listed commands in your compositor configuration to the keys of your
-choice. `toggle` is the default when the action is omitted from `UwU-shell`.
+No key combinations are assigned by the shell. Bind the commands below to
+the keys you choose in Hyprland. The panel commands use this format:
+
+```sh
+qs ipc call TARGET ACTION [ARGUMENT]
+```
+
+### Panels and Settings
 
 | Target | Toggle command | Other actions |
 | --- | --- | --- |
@@ -68,15 +77,111 @@ choice. `toggle` is the default when the action is omitted from `UwU-shell`.
 | Settings | `qs ipc call settings toggle` | `open`, `close`, `focus` |
 | Workspaces | `qs ipc call workspaces toggle` | `open`, `close`, `focus` |
 
-Example with the existing wrapper:
+| Action | Command |
+| --- | --- |
+| Switch to a numbered workspace | `qs ipc call workspaces switchTo 2` |
+| Switch to a named workspace | `qs ipc call workspaces switchTo "name:Writing"` |
+| Switch to a special workspace | `qs ipc call workspaces switchTo "special:music"` |
+| Open a Settings page | `qs ipc call settings openPage appearance` |
+| Open the wallpaper picker | `qs ipc call settings chooseWallpaper` |
+| Open the profile photo picker | `qs ipc call settings chooseProfilePhoto` |
+| Remove the profile photo | `qs ipc call settings removeProfilePhoto` |
 
-```sh
-/path/to/quickshell-source/scripts/UwU-shell quicksettings toggle
+Settings page names are `appearance`, `network`, `bluetooth`, `sound`,
+`notifications`, `apps`, and `system`. Use Tab and Shift+Tab to reach the
+controls, Space or Enter to activate a button, and arrow keys to change a
+slider or select a workspace. Workspace keybinds that use `workspaces switchTo`
+use the same special-workspace closing behavior as clicking a card.
+
+### Appearance and workspace background
+
+| Action | Command |
+| --- | --- |
+| Switch between Light and Dark | `qs ipc call appearance toggleTheme` |
+| Pick a theme | `qs ipc call appearance setTheme dark` |
+| Toggle edge hover | `qs ipc call appearance toggleEdgeHover` |
+| Set workspace opacity | `qs ipc call appearance setWorkspaceOpacity 63` |
+| Adjust workspace opacity | `qs ipc call -- appearance stepWorkspaceOpacity -5` |
+| Pick a blue tint | `qs ipc call appearance setWorkspaceBlue azure` |
+| Set screen timeout in seconds | `qs ipc call appearance setScreenTimeout 300` |
+
+Theme values are `light` and `dark`. Tint values are `sky`, `azure`, and
+`indigo`. Screen timeout values are `0` (off), `60`, `180`, `300`, `600`,
+and `900`. Use a positive or negative delta to raise or lower a level.
+
+### Quick Settings and system controls
+
+| Action | Command |
+| --- | --- |
+| Toggle Internet | `qs ipc call controls toggleInternet` |
+| Toggle Wi-Fi | `qs ipc call controls toggleWifi` |
+| Toggle Bluetooth | `qs ipc call controls toggleBluetooth` |
+| Toggle hotspot | `qs ipc call controls toggleHotspot` |
+| Toggle airplane mode | `qs ipc call controls toggleAirplane` |
+| Set brightness | `qs ipc call controls setBrightness 60` |
+| Adjust brightness | `qs ipc call controls stepBrightness 5` |
+| Set output volume | `qs ipc call controls setVolume 40` |
+| Adjust output volume | `qs ipc call -- controls stepVolume -5` |
+| Toggle output mute | `qs ipc call controls toggleMute` |
+| Cycle audio outputs | `qs ipc call controls nextAudioOutput` |
+| Set microphone level | `qs ipc call controls setMicrophone 65` |
+| Adjust microphone level | `qs ipc call controls stepMicrophone 5` |
+| Toggle microphone mute | `qs ipc call controls toggleMicrophoneMute` |
+| Toggle battery saver | `qs ipc call controls toggleBatterySaver` |
+| Lock the session | `qs ipc call controls lock` |
+| Open connection profiles and VPN editor | `qs ipc call controls openConnections` |
+| Open Bluetooth manager | `qs ipc call controls openBluetoothManager` |
+| Open Flatpak permissions | `qs ipc call controls openFlatpakPermissions` |
+| Open Home | `qs ipc call controls openHome` |
+| Open Cache | `qs ipc call controls openCache` |
+| Open system updates | `qs ipc call controls openUpdates` |
+
+### Notifications
+
+| Action | Command |
+| --- | --- |
+| Open notification history | `qs ipc call notifications openHistory` |
+| Toggle Do Not Disturb | `qs ipc call notifications toggleDnd` |
+| Toggle saved session history | `qs ipc call notifications toggleHistory` |
+| Toggle notification sound | `qs ipc call notifications toggleSound` |
+| Toggle notifications from an app | `qs ipc call notifications toggleApp "App Name"` |
+| Clear notification history | `qs ipc call notifications clearHistory` |
+| Dismiss the latest notification | `qs ipc call notifications dismissLatest` |
+| Expand or collapse the stack | `qs ipc call notifications toggleStack` |
+
+Use the app name as shown in Settings. Hardware actions require the same
+devices and services as their on-screen controls.
+
+### Hyprland binding examples
+
+For Hyprlang configuration, use the key combinations below as examples.
+
+```ini
+bind = SUPER, W, exec, qs ipc call workspaces toggle
+bind = SUPER, 2, exec, qs ipc call workspaces switchTo 2
+bind = SUPER, comma, exec, qs ipc call settings openPage appearance
+bind = , XF86AudioLowerVolume, exec, qs ipc call -- controls stepVolume -5
 ```
 
-If the running shell was started from a non-default path and the CLI cannot
-find it, select the same configuration explicitly with
-`qs -p /path/to/quickshell-source ipc call quicksettings toggle`.
+For a Lua configuration, the equivalent examples are:
+
+```lua
+hl.bind("SUPER + W", hl.dsp.exec_cmd("qs ipc call workspaces toggle"))
+hl.bind("SUPER + 2", hl.dsp.exec_cmd("qs ipc call workspaces switchTo 2"))
+hl.bind("SUPER + comma", hl.dsp.exec_cmd("qs ipc call settings openPage appearance"))
+hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("qs ipc call -- controls stepVolume -5"))
+```
+
+If Quickshell uses a non-default source path, select that same configuration in
+the shortcut command:
+
+```sh
+qs -p /path/to/quickshell-source ipc call workspaces toggle
+/path/to/quickshell-source/scripts/UwU-shell -p /path/to/quickshell-source controls stepVolume -5
+```
+
+`UwU-shell` uses `toggle` by default for panel targets and accepts explicit
+actions and arguments for control targets.
 
 ## Desktop notifications
 

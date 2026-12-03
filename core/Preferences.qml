@@ -10,6 +10,9 @@ Item {
 
     property string mode: "dark"
     property bool edgeHover: true
+    property int workspaceOpacity: 63
+    property string workspaceBlue: "azure"
+    readonly property var workspaceBlues: ["sky", "azure", "indigo"]
     property bool doNotDisturb: false
     property bool keepHistory: true
     property bool notificationSound: false
@@ -29,6 +32,8 @@ Item {
         file.setText(JSON.stringify({
             mode: mode,
             edgeHover: edgeHover,
+            workspaceOpacity: workspaceOpacity,
+            workspaceBlue: workspaceBlue,
             doNotDisturb: doNotDisturb,
             keepHistory: keepHistory,
             notificationSound: notificationSound,
@@ -36,6 +41,16 @@ Item {
             mutedApps: mutedApps,
             hasProfilePhoto: hasProfilePhoto
         }, null, 2) + "\n")
+    }
+
+    function setWorkspaceOpacity(value) {
+        if (Number.isFinite(value))
+            apply("workspaceOpacity", Math.max(0, Math.min(100, Math.round(value))))
+    }
+
+    function setWorkspaceBlue(value) {
+        if (workspaceBlues.includes(value))
+            apply("workspaceBlue", value)
     }
 
     function toggleApp(app) {
@@ -104,6 +119,10 @@ Item {
             mode = saved.mode === "light" ? "light" : "dark"
             if (typeof saved.edgeHover === "boolean")
                 edgeHover = saved.edgeHover
+            if (Number.isFinite(saved.workspaceOpacity))
+                workspaceOpacity = Math.max(0, Math.min(100, Math.round(saved.workspaceOpacity)))
+            if (workspaceBlues.includes(saved.workspaceBlue))
+                workspaceBlue = saved.workspaceBlue
             doNotDisturb = saved.doNotDisturb === true
             if (typeof saved.keepHistory === "boolean")
                 keepHistory = saved.keepHistory

@@ -16,7 +16,7 @@ FloatingWindow {
     readonly property bool open: visible
     property string page: "appearance"
     readonly property var pages: [
-        { key: "appearance", title: "Appearance", glyph: "◐", tags: "theme wallpaper display brightness hover sleep" },
+        { key: "appearance", title: "Appearance", glyph: "◐", tags: "theme wallpaper display brightness hover sleep workspace transparency tint opacity blue" },
         { key: "network", title: "Network & internet", glyph: "◉", tags: "wifi ethernet hotspot vpn airplane" },
         { key: "bluetooth", title: "Bluetooth", glyph: "ᛒ", tags: "connected devices pair scan" },
         { key: "sound", title: "Sound", glyph: "♫", tags: "volume audio mute microphone output speakers" },
@@ -42,6 +42,15 @@ FloatingWindow {
         search.clear()
         visible = true
         focusSearch()
+    }
+
+    function chooseWallpaper() { wallpaperDialog.open() }
+
+    function chooseProfilePhoto() {
+        Qt.callLater(() => {
+            if (page === "system" && pageLoader.item)
+                pageLoader.item.choosePhoto()
+        })
     }
 
     function show() { showSection("") }
@@ -154,6 +163,7 @@ FloatingWindow {
                 ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
                 Loader {
+                    id: pageLoader
                     width: scroll.availableWidth
                     active: root.visible
                     onSourceComponentChanged: {
@@ -215,7 +225,7 @@ FloatingWindow {
                 ActionButton {
                     text: "Choose image"
                     enabled: SystemState.status.wallpaper === "yes"
-                    onClicked: wallpaperDialog.open()
+                    onClicked: root.chooseWallpaper()
                 }
             }
 
@@ -229,6 +239,27 @@ FloatingWindow {
                     selected: Preferences.edgeHover
                     onClicked: Preferences.apply("edgeHover", !Preferences.edgeHover)
                 }
+            }
+
+            SettingRow {
+                Layout.fillWidth: true
+                label: "Workspace background"
+                detail: "Blue tint for the full-screen overview."
+
+                ChoiceBox {
+                    Layout.preferredWidth: 124
+                    model: ["Sky", "Azure", "Indigo"]
+                    currentIndex: Preferences.workspaceBlues.indexOf(Preferences.workspaceBlue)
+                    onActivated: index => Preferences.setWorkspaceBlue(Preferences.workspaceBlues[index])
+                }
+            }
+
+            LevelSlider {
+                Layout.fillWidth: true
+                Layout.margins: 10
+                label: "Opacity"
+                level: Preferences.workspaceOpacity
+                onAdjusted: value => Preferences.setWorkspaceOpacity(value)
             }
 
             SettingRow {

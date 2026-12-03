@@ -6,6 +6,6 @@ ScreencopyView {
 
     captureSource: windowHandle
     visible: hasContent
-    live: true
+    live: false
     paintCursor: false
 }

@@ -3,33 +3,44 @@
 set -euo pipefail
 
 usage() {
-    printf 'Usage: %s {launcher|clipboard|quicksettings|navbar|settings|workspaces} [toggle|open|close|focus]\n' "$0" >&2
+    printf 'Usage: %s [-p CONFIG] TARGET [ACTION [ARG...]]\n' "$0" >&2
+    printf 'Panel targets: launcher, clipboard, quicksettings, navbar, settings, workspaces\n' >&2
+    printf 'Control targets: appearance, controls, notifications\n' >&2
 }
 
-TARGET="${1:-}"
+config_args=()
+if [[ "${1:-}" == -p || "${1:-}" == --path ]]; then
+    if [[ -z "${2:-}" ]]; then
+        usage
+        exit 2
+    fi
+    config_args=(-p "$2")
+    shift 2
+fi
 
-case "$TARGET" in
+target="${1:-}"
+case "$target" in
     launcher|clipboard|quicksettings|navbar|settings|workspaces)
+        default_action=toggle
+        ;;
+    appearance|controls|notifications)
+        default_action=
         ;;
     *)
         usage
         exit 2
         ;;
 esac
+shift
 
-if [[ $# -gt 2 ]]; then
+action="${1:-$default_action}"
+if [[ -z "$action" ]]; then
     usage
     exit 2
 fi
 
-ACTION="${2:-toggle}"
+if (( $# )); then
+    shift
+fi
 
-case "$ACTION" in
-    toggle|open|close|focus)
-        exec qs ipc call "$TARGET" "$ACTION"
-        ;;
-    *)
-        usage
-        exit 2
-        ;;
-esac
+exec qs "${config_args[@]}" ipc call -- "$target" "$action" "$@"

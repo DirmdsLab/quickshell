@@ -54,6 +54,7 @@ ShellRoot {
     }
 
     NotificationIsland {
+        id: toastIsland
         center: notifications
         notificationScreen: Quickshell.screens.includes(root.toastScreen) ? root.toastScreen
             : root.preferredOverlay?.screen || Quickshell.screens[0] || null
@@ -77,12 +78,28 @@ ShellRoot {
         quicksettings: root.commandOverlay?.quickSettingsShortcut || null
     }
 
+    ControlsIpc {
+        notificationCenter: notifications
+        notificationIsland: toastIsland
+        onSettingsRequested: page => root.openSettings(page)
+    }
+
     IpcHandler {
         target: "settings"
         function toggle(): void { settingsWindow.visible ? settingsWindow.hide() : root.openSettings("") }
         function open(): void { root.openSettings("") }
         function close(): void { settingsWindow.hide() }
         function focus(): void { settingsWindow.focusSearch() }
+        function openPage(page: string): void { root.openSettings(page) }
+        function chooseWallpaper(): void {
+            root.openSettings("appearance")
+            Qt.callLater(() => settingsWindow.chooseWallpaper())
+        }
+        function chooseProfilePhoto(): void {
+            root.openSettings("system")
+            settingsWindow.chooseProfilePhoto()
+        }
+        function removeProfilePhoto(): void { Preferences.removeProfilePhoto() }
     }
 
     IpcHandler {
@@ -99,6 +116,10 @@ ShellRoot {
         function open(): void { if (root.commandOverlay) root.commandOverlay.openMenu("workspaces", false) }
         function close(): void { if (root.commandOverlay) root.commandOverlay.closeMenu("workspaces") }
         function focus(): void { if (root.commandOverlay) root.commandOverlay.focusMenu("workspaces") }
+        function switchTo(name: string): void {
+            if (root.commandOverlay)
+                root.commandOverlay.switchWorkspace(name)
+        }
     }
 
     Variants {
