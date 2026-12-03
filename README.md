@@ -73,8 +73,16 @@ qsb --qt6 --qsbversion 64 -b -o ui/shaders/magic-lamp.vert.qsb ui/shaders/magic-
 ```
 
 In **Settings → Appearance → Workspace background**, pick **Sky**, **Azure**,
-**Indigo**, or **Blue** and adjust **Opacity** from 0 to 100%. Both values are saved with the
-other shell preferences. The default is Azure at 63% opacity.
+**Indigo**, or **Blue** and adjust **Opacity** and **Blur** independently from
+0 to 100%. The defaults are Azure, 63% opacity, and 0% blur. The choices
+are saved with the other shell preferences.
+
+With blur above 0%, the overview captures one frame of its monitor before
+opening and blurs that frame behind the tint. App previews stay sharp. A
+screenshot-capable Wayland compositor and GPU rendering are required for this
+background effect. If capture is unavailable, the overview opens with its
+blue tint. No screenshot file is written. Set blur before opening the
+overview to enable the capture for that opening.
 
 The preview captures a still frame for each available window as its card comes
 into view. If a window cannot be captured, its layout, title and available icon
@@ -127,6 +135,8 @@ use the same special-workspace closing behavior as clicking a card.
 | Enable all edge hover | `qs ipc call appearance enableEdgeHover` |
 | Set workspace opacity | `qs ipc call appearance setWorkspaceOpacity 63` |
 | Adjust workspace opacity | `qs ipc call -- appearance stepWorkspaceOpacity -5` |
+| Set workspace blur | `qs ipc call appearance setWorkspaceBlur 45` |
+| Adjust workspace blur | `qs ipc call -- appearance stepWorkspaceBlur -5` |
 | Pick a blue tint | `qs ipc call appearance setWorkspaceBlue azure` |
 | Set screen timeout in seconds | `qs ipc call appearance setScreenTimeout 300` |
 

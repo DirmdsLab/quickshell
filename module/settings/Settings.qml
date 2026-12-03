@@ -16,7 +16,7 @@ FloatingWindow {
     readonly property bool open: visible
     property string page: "appearance"
     readonly property var pages: [
-        { key: "appearance", title: "Appearance", glyph: "◐", tags: "theme wallpaper display brightness hover sleep workspace transparency tint opacity blue" },
+        { key: "appearance", title: "Appearance", glyph: "◐", tags: "theme wallpaper display brightness hover sleep workspace transparency tint opacity blue blur" },
         { key: "network", title: "Network & internet", glyph: "◉", tags: "wifi ethernet hotspot vpn airplane" },
         { key: "bluetooth", title: "Bluetooth", glyph: "ᛒ", tags: "connected devices pair scan" },
         { key: "sound", title: "Sound", glyph: "♫", tags: "volume audio mute microphone output speakers" },
@@ -256,7 +256,7 @@ FloatingWindow {
                     SettingRow {
                         Layout.fillWidth: true
                         label: "Workspace background"
-                        detail: "Blue tint and opacity for the full-screen overview."
+                        detail: "Blue tint, opacity and blur for the full-screen overview."
 
                         ChoiceBox {
                             Layout.preferredWidth: 124
@@ -273,6 +273,15 @@ FloatingWindow {
                         label: "Opacity"
                         level: Preferences.workspaceOpacity
                         onAdjusted: value => Preferences.setWorkspaceOpacity(value)
+                    }
+
+                    LevelSlider {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 10
+                        Layout.rightMargin: 10
+                        label: "Blur"
+                        level: Preferences.workspaceBlur
+                        onAdjusted: value => Preferences.setWorkspaceBlur(value)
                     }
                 }
             }

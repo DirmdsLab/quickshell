@@ -2,8 +2,10 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Effects
 import Quickshell
 import Quickshell.Hyprland
+import Quickshell.Wayland
 import "../../core"
 import "../../ui"
 
@@ -11,7 +13,11 @@ FocusScope {
     id: root
 
     property bool open: false
-    property real progress: open ? 1 : 0
+    property bool presenting: false
+    property real progress: presenting ? 1 : 0
+    property var outputScreen: null
+    property var backdropScreen: null
+    readonly property real blurAmount: Preferences.workspaceBlur / 100
     property var selectedWorkspace: null
     property int selectedIndex: 0
     property string sourceMonitor: ""
@@ -71,9 +77,29 @@ FocusScope {
     function show() {
         selectedWorkspace = null
         open = true
+
+        if (progress > 0 || blurAmount <= 0 || !outputScreen || GraphicsInfo.api === GraphicsInfo.Software) {
+            presenting = true
+            return
+        }
+
+        // Capture one clean frame before the overlay enters the output.
+        backdropTimeout.restart()
+        backdropScreen = outputScreen
     }
 
-    function hide() { open = false }
+    function hide() {
+        open = false
+        presenting = false
+        backdropTimeout.stop()
+        if (progress <= 0)
+            backdropScreen = null
+    }
+
+    onProgressChanged: {
+        if (!open && progress <= 0)
+            backdropScreen = null
+    }
 
     function focusPanel() {
         if (open && !windowPreview.open)
@@ -161,6 +187,37 @@ FocusScope {
     WorkspaceSwitch { id: workspaceSwitch }
 
     Timer {
+        id: backdropTimeout
+        interval: 220
+        onTriggered: {
+            // Let the overview open even when the compositor cannot capture the output.
+            root.backdropScreen = null
+            if (root.open)
+                root.presenting = true
+        }
+    }
+
+    ScreencopyView {
+        id: desktopFrame
+        anchors.fill: parent
+        captureSource: root.backdropScreen
+        live: false
+        paintCursor: false
+        visible: false
+        layer.enabled: !!root.backdropScreen
+        layer.smooth: true
+        layer.textureSize: Qt.size(Math.max(1, Math.min(1920, Math.round(width))),
+            Math.max(1, Math.min(1080, Math.round(height))))
+
+        onHasContentChanged: {
+            if (hasContent && root.open && backdropTimeout.running) {
+                backdropTimeout.stop()
+                root.presenting = true
+            }
+        }
+    }
+
+    Timer {
         id: switchDelay
         property string name: ""
         property string monitorName: ""
@@ -194,6 +251,19 @@ FocusScope {
         progress: root.progress
         mouth: Qt.rect(0, 0, Math.min(122, root.width * 0.24), Math.min(24, root.height * 0.07))
         clip: true
+
+        Loader {
+            anchors.fill: parent
+            active: desktopFrame.hasContent && root.blurAmount > 0
+
+            sourceComponent: MultiEffect {
+                source: desktopFrame
+                blurEnabled: true
+                blur: root.blurAmount
+                blurMax: 48
+                autoPaddingEnabled: false
+            }
+        }
 
         Rectangle {
             anchors.fill: parent

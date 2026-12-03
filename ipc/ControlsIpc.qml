@@ -44,6 +44,14 @@ Item {
             Preferences.setWorkspaceOpacity(Preferences.workspaceOpacity + delta)
         }
 
+        function setWorkspaceBlur(percent: int): void {
+            Preferences.setWorkspaceBlur(percent)
+        }
+
+        function stepWorkspaceBlur(delta: int): void {
+            Preferences.setWorkspaceBlur(Preferences.workspaceBlur + delta)
+        }
+
         function setWorkspaceBlue(shade: string): void {
             Preferences.setWorkspaceBlue(shade)
         }

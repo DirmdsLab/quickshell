@@ -264,6 +264,7 @@ PanelWindow {
 
     WorkspaceOverview {
         id: workspaces
+        outputScreen: root.screen
         sourceMonitor: root.screen?.name || ""
         onOpenChanged: if (!open) root.menuClosed("workspaces")
     }

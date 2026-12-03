@@ -11,6 +11,7 @@ Item {
     property string mode: "dark"
     property bool edgeHover: true
     property int workspaceOpacity: 63
+    property int workspaceBlur: 0
     property string workspaceBlue: "azure"
     readonly property var workspaceBlues: ["sky", "azure", "indigo", "blue"]
     property bool doNotDisturb: false
@@ -33,6 +34,7 @@ Item {
             mode: mode,
             edgeHover: edgeHover,
             workspaceOpacity: workspaceOpacity,
+            workspaceBlur: workspaceBlur,
             workspaceBlue: workspaceBlue,
             doNotDisturb: doNotDisturb,
             keepHistory: keepHistory,
@@ -46,6 +48,11 @@ Item {
     function setWorkspaceOpacity(value) {
         if (Number.isFinite(value))
             apply("workspaceOpacity", Math.max(0, Math.min(100, Math.round(value))))
+    }
+
+    function setWorkspaceBlur(value) {
+        if (Number.isFinite(value))
+            apply("workspaceBlur", Math.max(0, Math.min(100, Math.round(value))))
     }
 
     function setWorkspaceBlue(value) {
@@ -121,6 +128,8 @@ Item {
                 edgeHover = saved.edgeHover
             if (Number.isFinite(saved.workspaceOpacity))
                 workspaceOpacity = Math.max(0, Math.min(100, Math.round(saved.workspaceOpacity)))
+            if (Number.isFinite(saved.workspaceBlur))
+                workspaceBlur = Math.max(0, Math.min(100, Math.round(saved.workspaceBlur)))
             if (workspaceBlues.includes(saved.workspaceBlue))
                 workspaceBlue = saved.workspaceBlue
             doNotDisturb = saved.doNotDisturb === true
