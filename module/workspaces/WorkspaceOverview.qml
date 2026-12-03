@@ -20,8 +20,7 @@ FocusScope {
         const index = Math.max(0, Preferences.workspaceBlues.indexOf(Preferences.workspaceBlue))
         return (Theme.dark ? ["#165278", "#173C78", "#26377D", "#16439A"] : ["#86C9EF", "#7CAFFF", "#9FAEFB", "#78A6FF"])[index]
     }
-    readonly property real reveal: easeOut(phase(0, 0.83))
-    readonly property real titleAnimation: easeOut(phase(0.17, 0.52))
+    readonly property real contentFade: Math.max(0, Math.min(1, progress / 0.3))
     readonly property real pageMargin: Math.min(80, Math.max(18, width * 0.055))
     readonly property real topMargin: Math.min(52, Math.max(22, height * 0.06))
 
@@ -69,14 +68,6 @@ FocusScope {
     visible: open || progress > 0
     z: 10
 
-    function phase(start, end) {
-        return Math.max(0, Math.min(1, (progress - start) / (end - start)))
-    }
-
-    function easeOut(value) {
-        return 1 - Math.pow(1 - value, 3)
-    }
-
     function show() {
         selectedWorkspace = null
         open = true
@@ -122,7 +113,10 @@ FocusScope {
     function openWindowPreview(card) {
         if (open && card.windows.length > 1) {
             selectedIndex = card.workspaceIndex
-            windowPreview.showFor(card.workspace)
+            const openingWidth = Math.min(210, card.width * 0.77)
+            const corner = card.mapToItem(root, (card.width - openingWidth) / 2, card.height * 0.28)
+            windowPreview.showFor(card.workspace,
+                Qt.rect(corner.x, corner.y, openingWidth, Math.min(52, card.height * 0.26)))
         }
     }
 
@@ -177,8 +171,8 @@ FocusScope {
 
     Behavior on progress {
         NumberAnimation {
-            duration: root.open ? 560 : 360
-            easing.type: root.open ? Easing.Linear : Easing.InOutCubic
+            duration: root.open ? 560 : 480
+            easing.type: Easing.InOutSine
         }
     }
 
@@ -195,37 +189,20 @@ FocusScope {
         }
     }
 
-    Item {
-        id: revealArea
-        width: root.width * (0.025 + 0.975 * root.reveal)
-        height: root.height * (0.025 + 0.975 * root.reveal)
+    MagicLamp {
+        anchors.fill: parent
+        progress: root.progress
+        mouth: Qt.rect(0, 0, Math.min(122, root.width * 0.24), Math.min(24, root.height * 0.07))
         clip: true
 
         Rectangle {
             anchors.fill: parent
-            radius: 38 * (1 - root.phase(0.42, 0.83))
-            opacity: root.backdropOpacity * root.phase(0, 0.22)
+            opacity: root.backdropOpacity
 
             gradient: Gradient {
                 GradientStop { position: 0; color: Qt.lighter(root.backdropColor, 1.18) }
                 GradientStop { position: 0.52; color: root.backdropColor }
                 GradientStop { position: 1; color: Qt.darker(root.backdropColor, 1.22) }
-            }
-        }
-
-        Rectangle {
-            width: root.width * 0.36
-            height: root.height * 1.8
-            x: -width + (root.width + width) * root.phase(0.11, 0.88)
-            y: -root.height * 0.4
-            rotation: 14
-            opacity: root.backdropOpacity * root.phase(0.07, 0.29) * (1 - root.phase(0.46, 0.87)) * 0.24
-
-            gradient: Gradient {
-                orientation: Gradient.Horizontal
-                GradientStop { position: 0; color: "transparent" }
-                GradientStop { position: 0.52; color: Theme.primary }
-                GradientStop { position: 1; color: "transparent" }
             }
         }
 
@@ -256,7 +233,7 @@ FocusScope {
                 model: root.visible ? root.rows : []
                 keyNavigationEnabled: false
                 focus: true
-                interactive: root.open && root.progress >= 0.68
+                interactive: root.open && root.progress >= 0.995 && !windowPreview.open
 
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
@@ -282,7 +259,7 @@ FocusScope {
                         anchors.verticalCenter: parent.verticalCenter
                         height: 1
                         color: Theme.surfaceText
-                        opacity: root.titleAnimation * 0.4
+                        opacity: root.contentFade * 0.4
                     }
 
                     Row {
@@ -296,25 +273,17 @@ FocusScope {
                                 required property int index
 
                                 readonly property int workspaceIndex: boardRow.modelData.firstIndex + index
-                                readonly property real stagger: 0.2 + Math.min(workspaceIndex, 9) * 0.032
-                                readonly property real cardMotion: root.easeOut(root.phase(stagger, stagger + 0.4))
 
                                 width: root.cellWidth - 12
                                 height: root.cellHeight - 12
-                                opacity: cardMotion
-                                scale: 0.89 + 0.11 * cardMotion
-                                transform: Translate {
-                                    x: -(1 - card.cardMotion) * 25
-                                    y: (1 - card.cardMotion) * 40
-                                }
                                 workspace: modelData
                                 windows: root.windowsFor(workspace)
                                 highlighted: root.selectedWorkspace === workspace
                                     || (workspaceIndex === root.selectedIndex && board.activeFocus)
-                                enabled: root.open && cardMotion > 0.58
+                                enabled: root.progress >= 0.995
                                 captureLimit: root.captureLimit
                                 captureAllowed: workspacePage.visible && windowPreview.progress < 0.65
-                                    && cardMotion > (root.open ? 0.66 : 0.23)
+                                    && root.progress > 0.34
                                     && boardRow.y + card.height > board.contentY
                                     && boardRow.y < board.contentY + board.height
                                 onClicked: root.selectWorkspace(workspace)
@@ -328,7 +297,7 @@ FocusScope {
             PanelLabel {
                 anchors.centerIn: parent
                 visible: board.count === 0
-                opacity: root.titleAnimation
+                opacity: root.contentFade
                 text: "No workspaces available"
                 muted: true
                 font.pixelSize: 16

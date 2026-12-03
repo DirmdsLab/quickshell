@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls.Basic
+import "../../ui"
 
 FocusScope {
     id: root
@@ -9,6 +10,7 @@ FocusScope {
     property bool open: false
     property var workspace: null
     required property var entries
+    property rect mouth: Qt.rect(0, 0, 118, 25)
     property real progress: open ? 1 : 0
     readonly property real sideMargin: Math.min(84, Math.max(18, width * 0.06))
     readonly property real topMargin: Math.min(56, Math.max(22, height * 0.065))
@@ -24,8 +26,9 @@ FocusScope {
     z: 2
     visible: open || progress > 0
 
-    function showFor(workspace) {
+    function showFor(workspace, mouth) {
         root.workspace = workspace
+        root.mouth = mouth
         open = true
         Qt.callLater(() => {
             if (!root.open)
@@ -56,8 +59,8 @@ FocusScope {
 
     Behavior on progress {
         NumberAnimation {
-            duration: root.open ? 340 : 240
-            easing.type: root.open ? Easing.Linear : Easing.InOutCubic
+            duration: root.open ? 400 : 330
+            easing.type: Easing.InOutSine
         }
     }
 
@@ -67,54 +70,48 @@ FocusScope {
         onClicked: root.dismiss()
     }
 
-    GridView {
-        id: cards
+    MagicLamp {
+        anchors.fill: parent
+        progress: root.progress
+        mouth: root.mouth
 
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: root.topMargin
-        width: root.columns * root.cellWidth
-        height: Math.max(0, root.height - y - root.topMargin * 0.55)
-        cellWidth: root.cellWidth
-        cellHeight: root.cellHeight
-        boundsBehavior: Flickable.StopAtBounds
-        clip: true
-        cacheBuffer: 0
-        model: root.visible ? root.entries : []
-        keyNavigationEnabled: true
-        interactive: root.open && root.progress > 0.5
+        GridView {
+            id: cards
 
-        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: root.topMargin
+            width: root.columns * root.cellWidth
+            height: Math.max(0, root.height - y - root.topMargin * 0.55)
+            cellWidth: root.cellWidth
+            cellHeight: root.cellHeight
+            boundsBehavior: Flickable.StopAtBounds
+            clip: true
+            cacheBuffer: 0
+            model: root.visible ? root.entries : []
+            keyNavigationEnabled: true
+            interactive: root.open && root.progress >= 0.995
 
-        Keys.onReturnPressed: root.selectCurrent()
-        Keys.onEnterPressed: root.selectCurrent()
+            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-        delegate: WindowPreview {
-            id: card
-            required property var modelData
-            required property int index
+            Keys.onReturnPressed: root.selectCurrent()
+            Keys.onEnterPressed: root.selectCurrent()
 
-            readonly property real start: Math.min(index, 9) * 0.036
-            readonly property real arrival: Math.max(0, Math.min(1, (root.progress - start) / 0.68))
-            readonly property real motion: 1 - Math.pow(1 - arrival, 3)
+            delegate: WindowPreview {
+                id: card
+                required property var modelData
+                required property int index
 
-            windowEntry: modelData
-            width: cards.cellWidth - 12
-            height: cards.cellHeight - 12
-            enabled: root.open && motion > 0.58
-            opacity: motion
-            scale: 0.93 + 0.07 * motion
+                windowEntry: modelData
+                width: cards.cellWidth - 12
+                height: cards.cellHeight - 12
+                enabled: root.open && root.progress >= 0.995
+                selected: GridView.isCurrentItem && cards.activeFocus
+                captureAllowed: root.visible && root.progress > 0.34
+                    && card.y + card.height > cards.contentY && card.y < cards.contentY + cards.height
 
-            transform: Translate {
-                x: 32 * (1 - card.motion)
-                y: 19 * (1 - card.motion)
+                onHoveredChanged: if (hovered) cards.currentIndex = index
+                onClicked: root.windowSelected(windowEntry)
             }
-
-            selected: GridView.isCurrentItem && cards.activeFocus
-            captureAllowed: root.visible && motion > 0.48
-                && card.y + card.height > cards.contentY && card.y < cards.contentY + cards.height
-
-            onHoveredChanged: if (hovered) cards.currentIndex = index
-            onClicked: root.windowSelected(windowEntry)
         }
     }
 }

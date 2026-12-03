@@ -1,0 +1,67 @@
+import QtQuick
+
+Item {
+    id: root
+
+    default property alias content: sceneItem.data
+    required property real progress
+    required property rect mouth
+
+    readonly property bool deforming: progress > 0 && progress < 1
+    readonly property rect bounds: {
+        const x = Math.max(0, Math.min(width - 1, mouth.x))
+        const y = Math.max(0, Math.min(height - 1, mouth.y))
+        return Qt.rect(x, y, Math.max(1, Math.min(width - x, mouth.width)),
+            Math.max(1, Math.min(height - y, mouth.height)))
+    }
+    readonly property bool useMesh: deforming && GraphicsInfo.api !== GraphicsInfo.Software
+        && warp.status !== ShaderEffect.Error
+    readonly property bool useScale: deforming && !useMesh
+    readonly property real fallbackProgress: progress * progress * (3 - 2 * progress)
+    readonly property real renderScale: 1 / Math.max(1, width / 2560, height / 1440)
+
+    visible: progress > 0
+    opacity: Math.min(1, progress / 0.115)
+
+    // Render the original items at rest. The texture exists only during motion.
+    property Item scene: Item {
+        id: sceneItem
+        parent: root
+        width: root.width
+        height: root.height
+        x: root.useScale ? root.bounds.x * (1 - root.fallbackProgress) : 0
+        y: root.useScale ? root.bounds.y * (1 - root.fallbackProgress) : 0
+
+        transform: Scale {
+            xScale: root.useScale ? root.fallbackProgress
+                + (1 - root.fallbackProgress) * root.bounds.width / Math.max(1, root.width) : 1
+            yScale: root.useScale ? root.fallbackProgress
+                + (1 - root.fallbackProgress) * root.bounds.height / Math.max(1, root.height) : 1
+        }
+    }
+
+    property ShaderEffectSource texture: ShaderEffectSource {
+        parent: root
+        sourceItem: root.useMesh ? root.scene : null
+        hideSource: root.useMesh
+        visible: false
+        smooth: true
+        textureSize: Qt.size(Math.max(1, Math.round(root.width * root.renderScale)),
+            Math.max(1, Math.round(root.height * root.renderScale)))
+    }
+
+    property ShaderEffect deformEffect: ShaderEffect {
+        id: warp
+        parent: root
+        anchors.fill: parent
+        visible: root.useMesh
+
+        property var source: root.texture
+        property real unfold: root.progress
+        property vector2d panelSize: Qt.vector2d(root.width, root.height)
+        property vector4d mouthBounds: Qt.vector4d(root.bounds.x, root.bounds.y, root.bounds.width, root.bounds.height)
+
+        mesh: GridMesh { resolution: Qt.size(34, 38) }
+        vertexShader: "shaders/magic-lamp.vert.qsb"
+    }
+}

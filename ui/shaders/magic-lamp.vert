@@ -1,0 +1,37 @@
+#version 440
+
+layout(location = 0) in vec4 qt_Vertex;
+layout(location = 1) in vec2 qt_MultiTexCoord0;
+layout(location = 0) out vec2 qt_TexCoord0;
+
+layout(std140, binding = 0) uniform LampParameters {
+    mat4 qt_Matrix;
+    float qt_Opacity;
+    float unfold;
+    vec2 panelSize;
+    vec4 mouthBounds;
+} lamp;
+
+void main() {
+    vec2 uv = qt_MultiTexCoord0;
+    float progress = clamp(lamp.unfold, 0.0, 1.0);
+    vec2 size = max(lamp.panelSize, vec2(1.0));
+
+    // The far edge unfurls first while the rows near the mouth stay narrow.
+    float pull = smoothstep(0.0, 1.0, progress * 1.34 - (1.0 - uv.y) * 0.34);
+    float lift = smoothstep(0.0, 1.0, progress);
+    float width = mix(lamp.mouthBounds.z, size.x, pull);
+
+    float origin = lamp.mouthBounds.x + lamp.mouthBounds.z * 0.5;
+    float center = mix(origin, size.x * 0.5, pull);
+    float wave = sin(3.14159265 * progress) * sin(3.14159265 * uv.y);
+    float bend = (size.x * 0.5 - origin) * 0.22 * wave;
+    center = clamp(center + bend, width * 0.5, size.x - width * 0.5);
+
+    float x = center + (uv.x - 0.5) * width;
+    float y = mix(lamp.mouthBounds.y + lamp.mouthBounds.w * uv.y, size.y * uv.y, lift);
+    y += (uv.x - 0.5) * min(size.y * 0.075, 62.0) * wave;
+
+    qt_TexCoord0 = uv;
+    gl_Position = lamp.qt_Matrix * vec4(x, y, qt_Vertex.z, qt_Vertex.w);
+}

@@ -58,7 +58,20 @@ Select a window to activate its workspace and focus it. Press Escape in the
 window grid to return to the workspace cards. Cards with zero or one window
 skip the window grid.
 
-The reveal expands from the corner with a light sweep and staggered cards.
+The full-screen overview bends outward from the top-left corner with a
+[Compiz-inspired Magic Lamp effect](https://github.com/hermes83/compiz-alike-magic-lamp-effect)
+and folds back into the corner when closed. The window grid unfurls from the
+selected workspace card and returns to it on Escape. Native items are drawn
+directly once each animation settles.
+
+The archive includes the Qt 6 vertex shader and its compiled `.qsb` package.
+Qt Quick software rendering uses an anchored scale animation. If you edit the
+shader, regenerate its package from the source directory:
+
+```sh
+qsb --qt6 --qsbversion 64 -b -o ui/shaders/magic-lamp.vert.qsb ui/shaders/magic-lamp.vert
+```
+
 In **Settings → Appearance → Workspace background**, pick **Sky**, **Azure**,
 **Indigo**, or **Blue** and adjust **Opacity** from 0 to 100%. Both values are saved with the
 other shell preferences. The default is Azure at 63% opacity.
