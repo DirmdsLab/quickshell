@@ -9,6 +9,8 @@ Item {
     id: root
 
     property bool open: false
+    property real originX: width / 2
+    readonly property real transitionProgress: panelTransition.progress
     property bool showActions: false
     property string helperPath: Quickshell.shellPath("scripts/clipboard-helper")
     property var historyEntries: []
@@ -19,6 +21,7 @@ Item {
     property bool closeAfterAction: false
     property string actionReturnText: ""
     property bool suppressSearchChanges: false
+    property bool resumeSearchOnReopen: false
 
     property int requestSequence: 0
     property int latestRequestId: 0
@@ -316,7 +319,17 @@ Item {
     }
 
     function show() {
+        if (root.transitionProgress > 0) {
+            root.open = true
+            if (root.resumeSearchOnReopen)
+                searchTimer.restart()
+            root.resumeSearchOnReopen = false
+            root.focusSearch()
+            return
+        }
+
         searchTimer.stop()
+        root.resumeSearchOnReopen = false
         root.showActions = false
         root.activeEntry = null
         root.actionIndex = 0
@@ -341,11 +354,18 @@ Item {
     }
 
     function hide() {
+        root.resumeSearchOnReopen = searchTimer.running
         searchTimer.stop()
         root.open = false
-        root.showActions = false
-        root.activeEntry = null
         search.focus = false
+    }
+
+    onTransitionProgressChanged: {
+        if (!open && transitionProgress <= 0) {
+            resumeSearchOnReopen = false
+            showActions = false
+            activeEntry = null
+        }
     }
 
     function focusSearch() {
@@ -775,18 +795,7 @@ Item {
     anchors.horizontalCenter: parent.horizontalCenter
     anchors.bottom: parent.bottom
 
-    property real offsetScale: root.open ? 0 : 1
-
-    visible: root.open || offsetScale < 1
-    opacity: 1 - offsetScale
-    anchors.bottomMargin: -(height + 12) * offsetScale
-
-    Behavior on offsetScale {
-        NumberAnimation {
-            duration: root.open ? 280 : 220
-            easing.type: Easing.InOutCubic
-        }
-    }
+    visible: root.open || root.transitionProgress > 0
 
     Shortcut {
         sequence: "Escape"
@@ -967,506 +976,308 @@ Item {
         }
     }
 
-    Item {
-        id: clipboardPanelBackground
-
-        anchors.fill: parent
-
-        readonly property real sideCurve: 28
-        readonly property real edgeBleed: 2
-
-        Canvas {
-            id: clipboardBackgroundCanvas
-
-            Connections {
-                target: Theme
-                function onDarkChanged() { clipboardBackgroundCanvas.requestPaint() }
-            }
-
-            x: -clipboardPanelBackground.sideCurve
-            y: 0
-            width: root.width + clipboardPanelBackground.sideCurve * 2
-            height: root.height + clipboardPanelBackground.edgeBleed
-
-            antialiasing: true
-
-            onWidthChanged: requestPaint()
-            onHeightChanged: requestPaint()
-
-            onPaint: {
-                const context = getContext("2d")
-                const left = clipboardPanelBackground.sideCurve
-                const right = left + root.width
-                const bottom = height
-                const topRadius = 24
-                const bottomCurve = clipboardPanelBackground.sideCurve
-
-                context.clearRect(0, 0, width, height)
-
-                context.beginPath()
-                context.moveTo(0, bottom)
-
-                // Bottom-left outward curve.
-                context.quadraticCurveTo(
-                    left, bottom,
-                    left, bottom - bottomCurve
-                )
-
-                // Normal top-left and top-right rounded corners.
-                context.lineTo(left, topRadius)
-                context.quadraticCurveTo(
-                    left, 0,
-                    left + topRadius, 0
-                )
-
-                context.lineTo(right - topRadius, 0)
-                context.quadraticCurveTo(
-                    right, 0,
-                    right, topRadius
-                )
-
-                // Bottom-right outward curve.
-                context.lineTo(right, bottom - bottomCurve)
-                context.quadraticCurveTo(
-                    right, bottom,
-                    width, bottom
-                )
-
-                context.closePath()
-
-                context.fillStyle = Theme.surfaceContainer
-                context.fill()
-
-                // Draw the outline without a border along the screen edge.
-                context.beginPath()
-                context.moveTo(0, bottom)
-
-                context.quadraticCurveTo(
-                    left, bottom,
-                    left, bottom - bottomCurve
-                )
-
-                context.lineTo(left, topRadius)
-                context.quadraticCurveTo(
-                    left, 0,
-                    left + topRadius, 0
-                )
-
-                context.lineTo(right - topRadius, 0)
-                context.quadraticCurveTo(
-                    right, 0,
-                    right, topRadius
-                )
-
-                context.lineTo(right, bottom - bottomCurve)
-                context.quadraticCurveTo(
-                    right, bottom,
-                    width, bottom
-                )
-
-                context.strokeStyle = Theme.outlineVariant
-                context.lineWidth = 1
-                context.stroke()
-            }
-        }
-    }
-
-    Column {
-        id: content
-
-        x: 18
-        y: 18
-
-        width: root.width - 36
-        spacing: 12
-
-        TextField {
-            id: search
-
-            width: parent.width
-            height: 50
-
-            placeholderText: root.showActions
-                ? "Choose an action..."
-                : root.commandMode
-                    ? "Search clipboard commands..."
-                    : root.pinMode
-                        ? "Pinned clipboard entries..."
-                        : "Search clipboard history..."
-
-            color: Theme.surfaceText
-            placeholderTextColor: Theme.surfaceVariantText
-            selectionColor: Theme.primary
-            selectedTextColor: Theme.primaryText
-
-            font.pixelSize: 16
-
-            selectByMouse: true
-            readOnly: root.showActions
-
-            background: Rectangle {
-                radius: 14
-
-                color: Theme.surfaceHigh
-
-                border.width: 1
-
-                border.color: search.activeFocus
-                    ? Theme.primary
-                    : Theme.outlineVariant
-
-                Behavior on border.color {
-                    ColorAnimation {
-                        duration: 220
-                        easing.type: Easing.InOutCubic
-                    }
-                }
-            }
-
-            onTextChanged: {
-                if (root.suppressSearchChanges || root.showActions)
-                    return
-
-                root.invalidatePendingRequests()
-
-                const nextMode = search.text.trim().startsWith(">")
-                    ? "command"
-                    : root.currentInputMode()
-
-                if (nextMode === "command") {
-                    searchTimer.stop()
-                    root.showMoreAvailable = false
-                    root.rebuildDisplayModel()
-                } else {
-                    if (
-                        nextMode !== root.lastInputMode
-                        || nextMode === "pin"
-                        || nextMode === "history"
-                    ) {
-                        displayModel.clear()
-                    } else {
-                        root.removeTrailingShowMoreEntry()
-                    }
-
-                    searchTimer.restart()
-                }
-
-                root.lastInputMode = nextMode
-
-                Qt.callLater(function() {
-                    if (appList.count > 0) {
-                        appList.currentIndex = 0
-                        appList.positionViewAtIndex(0, ListView.Beginning)
-                    } else {
-                        appList.currentIndex = -1
-                    }
-                })
-            }
-
-            Keys.priority: Keys.BeforeItem
-
-            Keys.onDownPressed: {
-                root.moveSelection(1)
-                event.accepted = true
-            }
-
-            Keys.onUpPressed: {
-                root.moveSelection(-1)
-                event.accepted = true
-            }
-
-            Keys.onReturnPressed: {
-                root.launchSelected()
-                event.accepted = true
-            }
-
-            Keys.onEnterPressed: {
-                root.launchSelected()
-                event.accepted = true
-            }
-        }
+    EdgePanelTransition {
+        id: panelTransition
+        open: root.open
+        fromBottom: true
+        originX: root.originX
+        leftBleed: clipboardPanelBackground.sideCurve
+        rightBleed: clipboardPanelBackground.sideCurve
+        bottomBleed: clipboardPanelBackground.edgeBleed
 
         Item {
-            id: resultsPanel
+            id: clipboardPanelBackground
 
-            width: parent.width
+            anchors.fill: parent
 
-            height: root.showActions
-                ? 3 * 58 + 2 * 6 + 56
-                : appList.count === 0
-                    ? 42
-                    : Math.min(appList.count, 6) * 58
-                      + (Math.min(appList.count, 6) - 1) * appList.spacing
+            readonly property real sideCurve: 28
+            readonly property real edgeBleed: 2
 
-            Behavior on height {
-                NumberAnimation {
-                    duration: 220
-                    easing.type: Easing.OutCubic
+            Canvas {
+                id: clipboardBackgroundCanvas
+
+                Connections {
+                    target: Theme
+                    function onDarkChanged() { clipboardBackgroundCanvas.requestPaint() }
+                }
+
+                x: -clipboardPanelBackground.sideCurve
+                y: 0
+                width: root.width + clipboardPanelBackground.sideCurve * 2
+                height: root.height + clipboardPanelBackground.edgeBleed
+
+                antialiasing: true
+
+                onWidthChanged: requestPaint()
+                onHeightChanged: requestPaint()
+
+                onPaint: {
+                    const context = getContext("2d")
+                    const left = clipboardPanelBackground.sideCurve
+                    const right = left + root.width
+                    const bottom = height
+                    const topRadius = 24
+                    const bottomCurve = clipboardPanelBackground.sideCurve
+
+                    context.clearRect(0, 0, width, height)
+
+                    context.beginPath()
+                    context.moveTo(0, bottom)
+
+                    // Bottom-left outward curve.
+                    context.quadraticCurveTo(
+                        left, bottom,
+                        left, bottom - bottomCurve
+                    )
+
+                    // Normal top-left and top-right rounded corners.
+                    context.lineTo(left, topRadius)
+                    context.quadraticCurveTo(
+                        left, 0,
+                        left + topRadius, 0
+                    )
+
+                    context.lineTo(right - topRadius, 0)
+                    context.quadraticCurveTo(
+                        right, 0,
+                        right, topRadius
+                    )
+
+                    // Bottom-right outward curve.
+                    context.lineTo(right, bottom - bottomCurve)
+                    context.quadraticCurveTo(
+                        right, bottom,
+                        width, bottom
+                    )
+
+                    context.closePath()
+
+                    context.fillStyle = Theme.surfaceContainer
+                    context.fill()
+
+                    // Draw the outline without a border along the screen edge.
+                    context.beginPath()
+                    context.moveTo(0, bottom)
+
+                    context.quadraticCurveTo(
+                        left, bottom,
+                        left, bottom - bottomCurve
+                    )
+
+                    context.lineTo(left, topRadius)
+                    context.quadraticCurveTo(
+                        left, 0,
+                        left + topRadius, 0
+                    )
+
+                    context.lineTo(right - topRadius, 0)
+                    context.quadraticCurveTo(
+                        right, 0,
+                        right, topRadius
+                    )
+
+                    context.lineTo(right, bottom - bottomCurve)
+                    context.quadraticCurveTo(
+                        right, bottom,
+                        width, bottom
+                    )
+
+                    context.strokeStyle = Theme.outlineVariant
+                    context.lineWidth = 1
+                    context.stroke()
+                }
+            }
+        }
+
+        Column {
+            id: content
+            z: 1
+
+            x: 18
+            y: 18
+
+            width: root.width - 36
+            spacing: 12
+
+            TextField {
+                id: search
+
+                width: parent.width
+                height: 50
+
+                placeholderText: root.showActions
+                    ? "Choose an action..."
+                    : root.commandMode
+                        ? "Search clipboard commands..."
+                        : root.pinMode
+                            ? "Pinned clipboard entries..."
+                            : "Search clipboard history..."
+
+                color: Theme.surfaceText
+                placeholderTextColor: Theme.surfaceVariantText
+                selectionColor: Theme.primary
+                selectedTextColor: Theme.primaryText
+
+                font.pixelSize: 16
+
+                selectByMouse: true
+                readOnly: root.showActions
+
+                background: Rectangle {
+                    radius: 14
+
+                    color: Theme.surfaceHigh
+
+                    border.width: 1
+
+                    border.color: search.activeFocus
+                        ? Theme.primary
+                        : Theme.outlineVariant
+
+                    Behavior on border.color {
+                        ColorAnimation {
+                            duration: 220
+                            easing.type: Easing.InOutCubic
+                        }
+                    }
+                }
+
+                onTextChanged: {
+                    if (root.suppressSearchChanges || root.showActions)
+                        return
+
+                    root.invalidatePendingRequests()
+
+                    const nextMode = search.text.trim().startsWith(">")
+                        ? "command"
+                        : root.currentInputMode()
+
+                    if (nextMode === "command") {
+                        searchTimer.stop()
+                        root.showMoreAvailable = false
+                        root.rebuildDisplayModel()
+                    } else {
+                        if (
+                            nextMode !== root.lastInputMode
+                            || nextMode === "pin"
+                            || nextMode === "history"
+                        ) {
+                            displayModel.clear()
+                        } else {
+                            root.removeTrailingShowMoreEntry()
+                        }
+
+                        searchTimer.restart()
+                    }
+
+                    root.lastInputMode = nextMode
+
+                    Qt.callLater(function() {
+                        if (appList.count > 0) {
+                            appList.currentIndex = 0
+                            appList.positionViewAtIndex(0, ListView.Beginning)
+                        } else {
+                            appList.currentIndex = -1
+                        }
+                    })
+                }
+
+                Keys.priority: Keys.BeforeItem
+
+                Keys.onDownPressed: {
+                    root.moveSelection(1)
+                    event.accepted = true
+                }
+
+                Keys.onUpPressed: {
+                    root.moveSelection(-1)
+                    event.accepted = true
+                }
+
+                Keys.onReturnPressed: {
+                    root.launchSelected()
+                    event.accepted = true
+                }
+
+                Keys.onEnterPressed: {
+                    root.launchSelected()
+                    event.accepted = true
                 }
             }
 
-            ListView {
-                id: appList
+            Item {
+                id: resultsPanel
 
-                anchors.fill: parent
+                width: parent.width
 
-                model: displayModel
+                height: root.showActions
+                    ? 3 * 58 + 2 * 6 + 56
+                    : appList.count === 0
+                        ? 42
+                        : Math.min(appList.count, 6) * 58
+                          + (Math.min(appList.count, 6) - 1) * appList.spacing
 
-                spacing: 6
-                clip: true
-
-                visible: !root.showActions && count > 0
-
-                boundsBehavior: Flickable.StopAtBounds
-
-                highlightFollowsCurrentItem: true
-                highlightMoveDuration: 180
-                highlightResizeDuration: 180
-
-                highlight: Rectangle {
-                    radius: 12
-
-                    color: Theme.secondaryContainer
-
-                    border.width: 1
-                    border.color: Theme.primary
-                }
-
-                onCountChanged: {
-                    if (count === 0) {
-                        currentIndex = -1
-                    } else if (currentIndex < 0 || currentIndex >= count) {
-                        currentIndex = 0
-                    }
-                }
-
-                delegate: Rectangle {
-                    id: appDelegate
-
-                    required property string payload
-                    required property string entryKind
-                    required property int index
-
-                    property var entryData: JSON.parse(payload)
-
-                    onPayloadChanged: {
-                        appIcon.fallbackActive = false
-                    }
-
-                    width: appList.width
-                    height: 58
-
-                    radius: 12
-
-                    color: "transparent"
-
-                    Row {
-                        anchors.fill: parent
-
-                        anchors.leftMargin: 12
-                        anchors.rightMargin: 12
-
-                        spacing: 12
-
-                        ThemedIcon {
-                            id: appIcon
-
-                            property bool fallbackActive: false
-                            property url requestedSource: root.entryIconSource(appDelegate.entryData)
-
-                            onRequestedSourceChanged: {
-                                fallbackActive = false
-                            }
-
-                            width: 34
-                            height: 34
-
-                            anchors.verticalCenter: parent.verticalCenter
-
-                            artwork: fallbackActive
-                                ? root.missingIconSource
-                                : requestedSource
-
-                            sourceSize.width: 34
-                            sourceSize.height: 34
-
-                            fillMode: Image.PreserveAspectFit
-
-                            asynchronous: true
-                            cache: true
-
-                            onStatusChanged: {
-                                if (status === Image.Error && !fallbackActive)
-                                    fallbackActive = true
-                            }
-                        }
-
-                        Column {
-                            width: parent.width - appIcon.width - 12
-
-                            anchors.verticalCenter: parent.verticalCenter
-
-                            spacing: 3
-
-                            Text {
-                                width: parent.width
-
-                                text: appDelegate.entryData.kind === "show-more" && root.isLoadingMore
-                                    ? "Loading..."
-                                    : appDelegate.entryData.name
-
-                                color: Theme.surfaceText
-                                font.pixelSize: 15
-
-                                elide: Text.ElideRight
-                                maximumLineCount: 2
-                                wrapMode: Text.WrapAnywhere
-                            }
-
-                            Text {
-                                width: parent.width
-
-                                text: appDelegate.entryData.kind === "show-more" && root.isLoadingMore
-                                    ? "Loading the next clipboard range..."
-                                    : appDelegate.entryData.genericName
-                                        || appDelegate.entryData.comment
-                                        || appDelegate.entryData.id
-
-                                color: Theme.surfaceVariantText
-                                font.pixelSize: 12
-
-                                elide: Text.ElideRight
-                            }
-                        }
-                    }
-
-                    MouseArea {
-                        id: mouseArea
-
-                        anchors.fill: parent
-
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-
-                        onEntered: {
-                            appList.currentIndex = appDelegate.index
-                        }
-
-                        onClicked: {
-                            appList.currentIndex = appDelegate.index
-
-                            if (
-                                appDelegate.entryData.kind === "show-more"
-                                && root.isLoadingMore
-                            ) {
-                                return
-                            }
-
-                            root.activateEntry(appDelegate.entryData)
-                        }
-                    }
-                }
-
-                populate: Transition {
-                    ParallelAnimation {
-                        NumberAnimation {
-                            property: "opacity"
-                            from: 0
-                            to: 1
-                            duration: 180
-                            easing.type: Easing.OutCubic
-                        }
-
-                        NumberAnimation {
-                            property: "scale"
-                            from: 0.97
-                            to: 1
-                            duration: 220
-                            easing.type: Easing.OutCubic
-                        }
-                    }
-                }
-
-                add: Transition {
-                    ParallelAnimation {
-                        NumberAnimation {
-                            property: "opacity"
-                            from: 0
-                            to: 1
-                            duration: 170
-                            easing.type: Easing.OutCubic
-                        }
-
-                        NumberAnimation {
-                            property: "scale"
-                            from: 0.97
-                            to: 1
-                            duration: 200
-                            easing.type: Easing.OutCubic
-                        }
-                    }
-                }
-
-                remove: Transition {
-                    ParallelAnimation {
-                        NumberAnimation {
-                            property: "opacity"
-                            to: 0
-                            duration: 110
-                            easing.type: Easing.InCubic
-                        }
-
-                        NumberAnimation {
-                            property: "scale"
-                            to: 0.96
-                            duration: 110
-                            easing.type: Easing.InCubic
-                        }
-                    }
-                }
-
-                displaced: Transition {
+                Behavior on height {
                     NumberAnimation {
-                        properties: "y"
-                        duration: 200
+                        duration: 220
                         easing.type: Easing.OutCubic
                     }
                 }
 
-                Component.onCompleted: {
-                    currentIndex = count > 0 ? 0 : -1
-                }
-            }
+                ListView {
+                    id: appList
 
-            Column {
-                id: actionsPanel
+                    anchors.fill: parent
 
-                anchors.fill: parent
-                visible: root.showActions
-                spacing: 6
+                    model: displayModel
 
-                Repeater {
-                    model: root.actionEntries
+                    spacing: 6
+                    clip: true
+
+                    visible: !root.showActions && count > 0
+
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    highlightFollowsCurrentItem: true
+                    highlightMoveDuration: 180
+                    highlightResizeDuration: 180
+
+                    highlight: Rectangle {
+                        radius: 12
+
+                        color: Theme.secondaryContainer
+
+                        border.width: 1
+                        border.color: Theme.primary
+                    }
+
+                    onCountChanged: {
+                        if (count === 0) {
+                            currentIndex = -1
+                        } else if (currentIndex < 0 || currentIndex >= count) {
+                            currentIndex = 0
+                        }
+                    }
 
                     delegate: Rectangle {
-                        required property var modelData
+                        id: appDelegate
+
+                        required property string payload
+                        required property string entryKind
                         required property int index
 
-                        width: actionsPanel.width
+                        property var entryData: JSON.parse(payload)
+
+                        onPayloadChanged: {
+                            appIcon.fallbackActive = false
+                        }
+
+                        width: appList.width
                         height: 58
 
                         radius: 12
 
-                        color: root.actionIndex === index
-                            ? Theme.secondaryContainer
-                            : actionMouse.containsMouse
-                                ? Theme.surfaceLow
-                                : "transparent"
-
-                        border.width: 1
-                        border.color: root.actionIndex === index
-                            ? Theme.primary
-                            : Theme.outlineVariant
+                        color: "transparent"
 
                         Row {
                             anchors.fill: parent
@@ -1477,21 +1288,40 @@ Item {
                             spacing: 12
 
                             ThemedIcon {
+                                id: appIcon
+
+                                property bool fallbackActive: false
+                                property url requestedSource: root.entryIconSource(appDelegate.entryData)
+
+                                onRequestedSourceChanged: {
+                                    fallbackActive = false
+                                }
+
                                 width: 34
                                 height: 34
 
                                 anchors.verticalCenter: parent.verticalCenter
 
-                                artwork: modelData.icon
+                                artwork: fallbackActive
+                                    ? root.missingIconSource
+                                    : requestedSource
+
                                 sourceSize.width: 34
                                 sourceSize.height: 34
 
                                 fillMode: Image.PreserveAspectFit
+
                                 asynchronous: true
+                                cache: true
+
+                                onStatusChanged: {
+                                    if (status === Image.Error && !fallbackActive)
+                                        fallbackActive = true
+                                }
                             }
 
                             Column {
-                                width: parent.width - 46
+                                width: parent.width - appIcon.width - 12
 
                                 anchors.verticalCenter: parent.verticalCenter
 
@@ -1499,80 +1329,271 @@ Item {
 
                                 Text {
                                     width: parent.width
-                                    text: modelData.name
+
+                                    text: appDelegate.entryData.kind === "show-more" && root.isLoadingMore
+                                        ? "Loading..."
+                                        : appDelegate.entryData.name
+
                                     color: Theme.surfaceText
                                     font.pixelSize: 15
+
                                     elide: Text.ElideRight
+                                    maximumLineCount: 2
+                                    wrapMode: Text.WrapAnywhere
                                 }
 
                                 Text {
                                     width: parent.width
-                                    text: modelData.genericName
+
+                                    text: appDelegate.entryData.kind === "show-more" && root.isLoadingMore
+                                        ? "Loading the next clipboard range..."
+                                        : appDelegate.entryData.genericName
+                                            || appDelegate.entryData.comment
+                                            || appDelegate.entryData.id
+
                                     color: Theme.surfaceVariantText
                                     font.pixelSize: 12
+
                                     elide: Text.ElideRight
                                 }
                             }
                         }
 
                         MouseArea {
-                            id: actionMouse
+                            id: mouseArea
 
                             anchors.fill: parent
 
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
 
-                            onEntered: root.actionIndex = index
+                            onEntered: {
+                                appList.currentIndex = appDelegate.index
+                            }
+
                             onClicked: {
-                                root.actionIndex = index
-                                root.runEntryAction(modelData, root.activeEntry)
+                                appList.currentIndex = appDelegate.index
+
+                                if (
+                                    appDelegate.entryData.kind === "show-more"
+                                    && root.isLoadingMore
+                                ) {
+                                    return
+                                }
+
+                                root.activateEntry(appDelegate.entryData)
                             }
                         }
+                    }
+
+                    populate: Transition {
+                        ParallelAnimation {
+                            NumberAnimation {
+                                property: "opacity"
+                                from: 0
+                                to: 1
+                                duration: 180
+                                easing.type: Easing.OutCubic
+                            }
+
+                            NumberAnimation {
+                                property: "scale"
+                                from: 0.97
+                                to: 1
+                                duration: 220
+                                easing.type: Easing.OutCubic
+                            }
+                        }
+                    }
+
+                    add: Transition {
+                        ParallelAnimation {
+                            NumberAnimation {
+                                property: "opacity"
+                                from: 0
+                                to: 1
+                                duration: 170
+                                easing.type: Easing.OutCubic
+                            }
+
+                            NumberAnimation {
+                                property: "scale"
+                                from: 0.97
+                                to: 1
+                                duration: 200
+                                easing.type: Easing.OutCubic
+                            }
+                        }
+                    }
+
+                    remove: Transition {
+                        ParallelAnimation {
+                            NumberAnimation {
+                                property: "opacity"
+                                to: 0
+                                duration: 110
+                                easing.type: Easing.InCubic
+                            }
+
+                            NumberAnimation {
+                                property: "scale"
+                                to: 0.96
+                                duration: 110
+                                easing.type: Easing.InCubic
+                            }
+                        }
+                    }
+
+                    displaced: Transition {
+                        NumberAnimation {
+                            properties: "y"
+                            duration: 200
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+
+                    Component.onCompleted: {
+                        currentIndex = count > 0 ? 0 : -1
+                    }
+                }
+
+                Column {
+                    id: actionsPanel
+
+                    anchors.fill: parent
+                    visible: root.showActions
+                    spacing: 6
+
+                    Repeater {
+                        model: root.actionEntries
+
+                        delegate: Rectangle {
+                            required property var modelData
+                            required property int index
+
+                            width: actionsPanel.width
+                            height: 58
+
+                            radius: 12
+
+                            color: root.actionIndex === index
+                                ? Theme.secondaryContainer
+                                : actionMouse.containsMouse
+                                    ? Theme.surfaceLow
+                                    : "transparent"
+
+                            border.width: 1
+                            border.color: root.actionIndex === index
+                                ? Theme.primary
+                                : Theme.outlineVariant
+
+                            Row {
+                                anchors.fill: parent
+
+                                anchors.leftMargin: 12
+                                anchors.rightMargin: 12
+
+                                spacing: 12
+
+                                ThemedIcon {
+                                    width: 34
+                                    height: 34
+
+                                    anchors.verticalCenter: parent.verticalCenter
+
+                                    artwork: modelData.icon
+                                    sourceSize.width: 34
+                                    sourceSize.height: 34
+
+                                    fillMode: Image.PreserveAspectFit
+                                    asynchronous: true
+                                }
+
+                                Column {
+                                    width: parent.width - 46
+
+                                    anchors.verticalCenter: parent.verticalCenter
+
+                                    spacing: 3
+
+                                    Text {
+                                        width: parent.width
+                                        text: modelData.name
+                                        color: Theme.surfaceText
+                                        font.pixelSize: 15
+                                        elide: Text.ElideRight
+                                    }
+
+                                    Text {
+                                        width: parent.width
+                                        text: modelData.genericName
+                                        color: Theme.surfaceVariantText
+                                        font.pixelSize: 12
+                                        elide: Text.ElideRight
+                                    }
+                                }
+                            }
+
+                            MouseArea {
+                                id: actionMouse
+
+                                anchors.fill: parent
+
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+
+                                onEntered: root.actionIndex = index
+                                onClicked: {
+                                    root.actionIndex = index
+                                    root.runEntryAction(modelData, root.activeEntry)
+                                }
+                            }
+                        }
+                    }
+
+                    Text {
+                        width: parent.width
+                        height: 50
+
+                        text: root.activeEntry
+                            ? "Selected: " + (root.activeEntry.isImage
+                                ? "Image · ID " + root.activeEntry.id
+                                : root.activeEntry.preview)
+                            : "No clipboard item selected"
+
+                        color: Theme.surfaceVariantText
+                        font.pixelSize: 12
+
+                        elide: Text.ElideRight
+                        verticalAlignment: Text.AlignVCenter
                     }
                 }
 
                 Text {
-                    width: parent.width
-                    height: 50
+                    anchors.fill: parent
 
-                    text: root.activeEntry
-                        ? "Selected: " + (root.activeEntry.isImage
-                            ? "Image · ID " + root.activeEntry.id
-                            : root.activeEntry.preview)
-                        : "No clipboard item selected"
+                    visible: !root.showActions && appList.count === 0
+
+                    text: root.commandMode
+                        ? (
+                            root.searchQuery.length > 0
+                                ? "No commands found"
+                                : "No commands available"
+                        )
+                        : root.pinMode
+                            ? "No pinned clipboard entries"
+                            : search.text.trim().length > 0
+                                ? "No clipboard entries found"
+                                : "Clipboard history is empty"
 
                     color: Theme.surfaceVariantText
-                    font.pixelSize: 12
+                    font.pixelSize: 14
 
-                    elide: Text.ElideRight
+                    horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
             }
-
-            Text {
-                anchors.fill: parent
-
-                visible: !root.showActions && appList.count === 0
-
-                text: root.commandMode
-                    ? (
-                        root.searchQuery.length > 0
-                            ? "No commands found"
-                            : "No commands available"
-                    )
-                    : root.pinMode
-                        ? "No pinned clipboard entries"
-                        : search.text.trim().length > 0
-                            ? "No clipboard entries found"
-                            : "Clipboard history is empty"
-
-                color: Theme.surfaceVariantText
-                font.pixelSize: 14
-
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-            }
         }
     }
+
 }

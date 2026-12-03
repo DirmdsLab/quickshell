@@ -6,6 +6,10 @@ Item {
     default property alias content: sceneItem.data
     required property real progress
     required property rect mouth
+    property bool fromBottom: false
+    property bool pinToCorner: false
+    property point cornerAnchor: Qt.point(0, 0)
+    property bool keepVisible: false
 
     readonly property bool deforming: progress > 0 && progress < 1
     readonly property rect bounds: {
@@ -20,7 +24,7 @@ Item {
     readonly property real fallbackProgress: progress * progress * (3 - 2 * progress)
     readonly property real renderScale: 1 / Math.max(1, width / 2560, height / 1440)
 
-    visible: progress > 0
+    visible: keepVisible || progress > 0
     opacity: Math.min(1, progress / 0.115)
 
     // Render the original items at rest. The texture exists only during motion.
@@ -29,10 +33,12 @@ Item {
         parent: root
         width: root.width
         height: root.height
-        x: root.useScale ? root.bounds.x * (1 - root.fallbackProgress) : 0
-        y: root.useScale ? root.bounds.y * (1 - root.fallbackProgress) : 0
+        x: root.useScale && !root.pinToCorner ? root.bounds.x * (1 - root.fallbackProgress) : 0
+        y: root.useScale && !root.pinToCorner ? root.bounds.y * (1 - root.fallbackProgress) : 0
 
         transform: Scale {
+            origin.x: root.pinToCorner ? root.cornerAnchor.x : 0
+            origin.y: root.pinToCorner ? root.cornerAnchor.y : 0
             xScale: root.useScale ? root.fallbackProgress
                 + (1 - root.fallbackProgress) * root.bounds.width / Math.max(1, root.width) : 1
             yScale: root.useScale ? root.fallbackProgress
@@ -58,6 +64,9 @@ Item {
 
         property var source: root.texture
         property real unfold: root.progress
+        property real bottomOrigin: root.fromBottom ? 1 : 0
+        property real cornerPinned: root.pinToCorner ? 1 : 0
+        property vector2d cornerPosition: Qt.vector2d(root.cornerAnchor.x, root.cornerAnchor.y)
         property vector2d panelSize: Qt.vector2d(root.width, root.height)
         property vector4d mouthBounds: Qt.vector4d(root.bounds.x, root.bounds.y, root.bounds.width, root.bounds.height)
 

@@ -15,7 +15,6 @@ PanelCard {
     height: content.implicitHeight + 30
     anchors.top: parent.top
     anchors.right: parent.right
-    anchors.topMargin: -(height + edgeCurve) * (1 - progress)
 
     SystemClock {
         id: clock

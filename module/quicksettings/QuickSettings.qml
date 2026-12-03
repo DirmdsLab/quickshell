@@ -17,12 +17,14 @@ PanelCard {
     attachToBottom: true
     anchors.bottom: parent.bottom
     anchors.right: parent.right
-    anchors.bottomMargin: -(height + edgeCurve) * (1 - progress)
 
     onOpenChanged: {
         if (open)
             SystemState.refresh()
-        else
+    }
+
+    onVisibleChanged: {
+        if (!visible)
             showOutputs = false
     }
 

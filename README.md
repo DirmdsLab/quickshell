@@ -35,10 +35,14 @@ top-left edge.
 | Launcher | Left 110 logical pixels of the bottom-center target |
 | Clipboard | Right 110 logical pixels of the bottom-center target |
 
-Targets scale down on narrow outputs. Navbar slides down from the top-right
-corner, and Quick Settings slides up from the bottom-right corner. Their curved
-edges merge with the screen edge while open. A closed panel uses no screen
-reservation, and the edge targets are transparent. Disable all edge triggers
+Targets scale down on narrow outputs. Launcher, Clipboard, Quick Settings,
+and Navbar use the same Magic Lamp transition as Workspaces. Launcher and
+Clipboard expand from their halves of the bottom-center edge. When switching
+between them by hover or shortcut, the active panel finishes closing before
+the next panel opens. Quick Settings stays attached to the bottom-right
+corner, and Navbar stays attached to the top-right corner throughout their
+animations. A closed panel uses no screen reservation, and the edge targets
+are transparent. Disable all edge triggers
 through **Settings → Appearance → Edge hover** or the appearance IPC actions
 below. This setting is saved and applies across monitors. Panel shortcuts stay
 available while hover is off.

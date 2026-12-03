@@ -21,9 +21,12 @@ PanelWindow {
     signal settingsRequested(string page)
 
     property string menu: ""
+    property string pendingBottomMenu: ""
+    property bool pendingBottomHover: false
     property bool hoverOpened: false
     property bool grabReady: false
     property bool workspaceHoverArmed: true
+    readonly property bool hasActiveInteraction: !!menu || !!pendingBottomMenu
     readonly property bool edgesEnabled: Preferences.edgeHover && !settingsOpen && !workspaces.visible
     readonly property bool modalLauncher: menu === "launcher" && launcher.modalInteraction
     readonly property bool overMenu: {
@@ -62,8 +65,34 @@ PanelWindow {
         }
     }
 
+    function isBottomMenu(name) {
+        return name === "launcher" || name === "clipboard"
+    }
+
+    function clearBottomRequest() {
+        pendingBottomMenu = ""
+        pendingBottomHover = false
+    }
+
+    function finishBottomHandoff() {
+        if (!pendingBottomMenu || menu)
+            return
+
+        const outgoing = pendingBottomMenu === "launcher" ? clipboard : launcher
+        if (outgoing.open || outgoing.transitionProgress > 0)
+            return
+
+        const name = pendingBottomMenu
+        const viaHover = pendingBottomHover
+        clearBottomRequest()
+        if (!settingsOpen && (!viaHover || Preferences.edgeHover))
+            openMenu(name, viaHover)
+    }
+
     function openMenu(name, viaHover) {
-        if (viaHover && (settingsOpen || modalLauncher || (menu && !hoverOpened)))
+        const bottomMenu = isBottomMenu(name)
+        const switchingBottomMenus = bottomMenu && isBottomMenu(menu)
+        if (viaHover && (settingsOpen || modalLauncher || (menu && !hoverOpened && !switchingBottomMenus)))
             return
 
         if (menu === name) {
@@ -74,7 +103,23 @@ PanelWindow {
             return
         }
 
+        if (bottomMenu) {
+            const outgoing = name === "launcher" ? clipboard : launcher
+            if (outgoing.open || outgoing.transitionProgress > 0) {
+                if (pendingBottomMenu !== name || !viaHover) {
+                    pendingBottomMenu = name
+                    pendingBottomHover = viaHover
+                }
+                if (outgoing.open)
+                    outgoing.hide()
+                // The outgoing panel may have closed before its first frame.
+                Qt.callLater(root.finishBottomHandoff)
+                return
+            }
+        }
+
         const previous = itemFor(menu)
+        clearBottomRequest()
         closeDelay.stop()
         grabReady = false
         activated()
@@ -91,18 +136,26 @@ PanelWindow {
     }
 
     function closeMenu(name) {
+        if (pendingBottomMenu === name)
+            clearBottomRequest()
         if (menu === name)
             itemFor(name).hide()
     }
 
-    function switchWorkspace(name) {
-        if (menu && menu !== "workspaces")
+    function dismissPanels() {
+        clearBottomRequest()
+        if (menu)
             closeMenu(menu)
+    }
+
+    function switchWorkspace(name) {
+        if (menu !== "workspaces")
+            dismissPanels()
         workspaces.switchTo(name)
     }
 
     function toggleMenu(name) {
-        if (menu === name)
+        if (menu === name || pendingBottomMenu === name)
             closeMenu(name)
         else
             openMenu(name, false)
@@ -136,14 +189,18 @@ PanelWindow {
     onOverMenuChanged: updateHoverClose()
     onHoverOpenedChanged: updateHoverClose()
     onSettingsOpenChanged: {
-        if (settingsOpen && menu)
-            closeMenu(menu)
+        if (settingsOpen)
+            dismissPanels()
     }
 
     Connections {
         target: Preferences
         function onEdgeHoverChanged() {
-            if (!Preferences.edgeHover && root.hoverOpened && root.menu && !root.modalLauncher)
+            if (Preferences.edgeHover)
+                return
+            if (root.pendingBottomHover)
+                root.clearBottomRequest()
+            if (root.hoverOpened && root.menu && !root.modalLauncher)
                 root.closeMenu(root.menu)
         }
     }
@@ -243,7 +300,12 @@ PanelWindow {
 
     Launcher {
         id: launcher
+        originX: launcherEdge.x + launcherEdge.width / 2 - launcher.x
         onOpenChanged: if (!open) root.menuClosed("launcher")
+        onTransitionProgressChanged: {
+            if (!open && transitionProgress <= 0)
+                Qt.callLater(root.finishBottomHandoff)
+        }
         onSettingsRequested: root.settingsRequested("")
 
         HoverHandler {
@@ -254,7 +316,12 @@ PanelWindow {
 
     Clipboard {
         id: clipboard
+        originX: clipboardEdge.x + clipboardEdge.width / 2 - clipboard.x
         onOpenChanged: if (!open) root.menuClosed("clipboard")
+        onTransitionProgressChanged: {
+            if (!open && transitionProgress <= 0)
+                Qt.callLater(root.finishBottomHandoff)
+        }
 
         HoverHandler {
             id: clipboardPointer
@@ -271,12 +338,14 @@ PanelWindow {
 
     QuickSettings {
         id: quicksettings
+        originX: quickEdge.x + quickEdge.width / 2 - quicksettings.x
         onOpenChanged: if (!open) root.menuClosed("quicksettings")
         onSettingsRequested: root.settingsRequested("")
     }
 
     Navbar {
         id: navbar
+        originX: navbarEdge.x + navbarEdge.width / 2 - navbar.x
         onOpenChanged: if (!open) root.menuClosed("navbar")
         onNavigate: destination => {
             if (destination === "settings")

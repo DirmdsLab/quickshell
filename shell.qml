@@ -23,17 +23,17 @@ ShellRoot {
         return focused ? windows.find(window => window.screen?.name === focused.name) || windows[0]
             : windows[0]
     }
-    readonly property var commandOverlay: activeOverlay?.menu ? activeOverlay : preferredOverlay
+    readonly property var commandOverlay: activeOverlay?.hasActiveInteraction ? activeOverlay : preferredOverlay
 
     function openSettings(page) {
-        if (root.activeOverlay?.menu)
-            root.activeOverlay.closeMenu(root.activeOverlay.menu)
+        if (root.activeOverlay?.hasActiveInteraction)
+            root.activeOverlay.dismissPanels()
         settingsWindow.showSection(page)
     }
 
     function activate(window) {
-        if (root.activeOverlay !== window && root.activeOverlay?.menu)
-            root.activeOverlay.closeMenu(root.activeOverlay.menu)
+        if (root.activeOverlay !== window && root.activeOverlay?.hasActiveInteraction)
+            root.activeOverlay.dismissPanels()
         root.activeOverlay = window
         settingsWindow.hide()
     }

@@ -9,6 +9,8 @@ Item {
     id: root
 
     property bool open: false
+    property real originX: width / 2
+    readonly property real transitionProgress: panelTransition.progress
     readonly property bool modalInteraction: confirmationPopup.visible || bootNextAuthorizing
 
     property var pendingCommand: null
@@ -134,7 +136,7 @@ Item {
     }
 
     function show() {
-        if (!root.open) {
+        if (!root.open && root.transitionProgress <= 0) {
             search.text = ""
             root.bootNextMode = false
             root.bootNextError = ""
@@ -146,8 +148,12 @@ Item {
 
     function hide() {
         root.open = false
-        root.bootNextMode = false
         search.focus = false
+    }
+
+    onTransitionProgressChanged: {
+        if (!open && transitionProgress <= 0)
+            bootNextMode = false
     }
 
     function focusSearch() {
@@ -791,20 +797,7 @@ Item {
     anchors.horizontalCenter: parent.horizontalCenter
     anchors.bottom: parent.bottom
 
-    property real offsetScale: root.open ? 0 : 1
-
-    visible: root.open || offsetScale < 1
-
-    opacity: 1 - offsetScale
-
-    anchors.bottomMargin: -(height + 12) * offsetScale
-
-    Behavior on offsetScale {
-        NumberAnimation {
-            duration: root.open ? 280 : 220
-            easing.type: Easing.InOutCubic
-        }
-    }
+    visible: root.open || root.transitionProgress > 0
 
     Shortcut {
         sequence: "Escape"
@@ -926,574 +919,584 @@ Item {
         onTriggered: root.openRestartConfirmation()
     }
 
-    Item {
-        id: launcherPanelBackground
-
-        anchors.fill: parent
-        visible: !confirmationPopup.visible && !root.bootNextAuthorizing
-
-        readonly property real sideCurve: 28
-        readonly property real edgeBleed: 2
-
-        Canvas {
-            id: launcherBackgroundCanvas
-
-            Connections {
-                target: Theme
-                function onDarkChanged() { launcherBackgroundCanvas.requestPaint() }
-            }
-
-            x: -launcherPanelBackground.sideCurve
-            y: 0
-            width: root.width + launcherPanelBackground.sideCurve * 2
-            height: root.height + launcherPanelBackground.edgeBleed
-            antialiasing: true
-
-            onWidthChanged: requestPaint()
-            onHeightChanged: requestPaint()
-
-            onPaint: {
-                const context = getContext("2d")
-                const left = launcherPanelBackground.sideCurve
-                const right = left + root.width
-                const bottom = height
-                const topRadius = 24
-                const bottomCurve = launcherPanelBackground.sideCurve
-
-                context.clearRect(0, 0, width, height)
-
-                // Extend the bottom corners outward to meet the screen edge.
-                context.beginPath()
-                context.moveTo(0, bottom)
-                context.quadraticCurveTo(
-                    left, bottom,
-                    left, bottom - bottomCurve
-                )
-
-                // Normal top-left and top-right rounded corners.
-                context.lineTo(left, topRadius)
-                context.quadraticCurveTo(left, 0, left + topRadius, 0)
-                context.lineTo(right - topRadius, 0)
-                context.quadraticCurveTo(right, 0, right, topRadius)
-
-                // Mirrored outward curve on the bottom-right corner.
-                context.lineTo(right, bottom - bottomCurve)
-                context.quadraticCurveTo(
-                    right, bottom,
-                    width, bottom
-                )
-                context.closePath()
-
-                context.fillStyle = Theme.surfaceContainer
-                context.fill()
-
-                // Keep the screen-edge seam free of an extra border.
-                context.beginPath()
-                context.moveTo(0, bottom)
-                context.quadraticCurveTo(
-                    left, bottom,
-                    left, bottom - bottomCurve
-                )
-                context.lineTo(left, topRadius)
-                context.quadraticCurveTo(left, 0, left + topRadius, 0)
-                context.lineTo(right - topRadius, 0)
-                context.quadraticCurveTo(right, 0, right, topRadius)
-                context.lineTo(right, bottom - bottomCurve)
-                context.quadraticCurveTo(
-                    right, bottom,
-                    width, bottom
-                )
-
-                context.strokeStyle = Theme.outlineVariant
-                context.lineWidth = 1
-                context.stroke()
-            }
-        }
-    }
-
-    Column {
-        id: content
-
-        visible: !confirmationPopup.visible && !root.bootNextAuthorizing
-
-        x: 18
-        y: 18
-
-        width: root.width - 36
-        spacing: 12
-
-        TextField {
-            id: search
-
-            width: parent.width
-            height: 50
-
-            placeholderText: root.bootNextMode
-                ? "Select or search an operating system..."
-                : root.commandMode
-                    ? "Search commands..."
-                    : "Search applications..."
-
-            color: Theme.surfaceText
-            placeholderTextColor: Theme.surfaceVariantText
-            selectionColor: Theme.primary
-            selectedTextColor: Theme.primaryText
-
-            font.pixelSize: 16
-
-            selectByMouse: true
-
-            background: Rectangle {
-                radius: 14
-
-                color: Theme.surfaceHigh
-
-                border.width: 1
-
-                border.color: search.activeFocus
-                    ? Theme.primary
-                    : Theme.outlineVariant
-
-                Behavior on border.color {
-                    ColorAnimation {
-                        duration: 220
-                        easing.type: Easing.InOutCubic
-                    }
-                }
-            }
-
-            onTextChanged: {
-                Qt.callLater(function() {
-                    appList.currentIndex = appList.count > 0
-                        ? 0
-                        : -1
-
-                    if (appList.count > 0) {
-                        appList.positionViewAtIndex(
-                            0,
-                            ListView.Beginning
-                        )
-                    }
-                })
-            }
-
-            Keys.priority: Keys.BeforeItem
-
-            Keys.onEscapePressed: {
-                if (root.bootNextMode)
-                    root.exitBootNextMenu()
-                else
-                    root.hide()
-                event.accepted = true
-            }
-
-            Keys.onDownPressed: {
-                root.moveSelection(1)
-                event.accepted = true
-            }
-
-            Keys.onUpPressed: {
-                root.moveSelection(-1)
-                event.accepted = true
-            }
-
-            Keys.onReturnPressed: {
-                root.launchSelected()
-                event.accepted = true
-            }
-
-            Keys.onEnterPressed: {
-                root.launchSelected()
-                event.accepted = true
-            }
-        }
-
-        Text {
-            width: parent.width
-            visible: root.bootNextMode && root.bootNextError.length > 0
-            text: root.bootNextError
-            color: Theme.error
-            font.pixelSize: 12
-            wrapMode: Text.Wrap
-        }
+    EdgePanelTransition {
+        id: panelTransition
+        open: root.open
+        fromBottom: true
+        originX: root.originX
+        leftBleed: launcherPanelBackground.sideCurve
+        rightBleed: launcherPanelBackground.sideCurve
+        bottomBleed: launcherPanelBackground.edgeBleed
 
         Item {
-            id: resultsPanel
+            id: launcherPanelBackground
 
-            width: parent.width
+            anchors.fill: parent
+            visible: !confirmationPopup.visible && !root.bootNextAuthorizing
 
-            height: appList.count === 0
-                ? 42
-                : Math.min(appList.count, 6) * 58
-                  + (Math.min(appList.count, 6) - 1)
-                  * appList.spacing
+            readonly property real sideCurve: 28
+            readonly property real edgeBleed: 2
 
-            Behavior on height {
-                NumberAnimation {
-                    duration: 220
-                    easing.type: Easing.OutCubic
+            Canvas {
+                id: launcherBackgroundCanvas
+
+                Connections {
+                    target: Theme
+                    function onDarkChanged() { launcherBackgroundCanvas.requestPaint() }
+                }
+
+                x: -launcherPanelBackground.sideCurve
+                y: 0
+                width: root.width + launcherPanelBackground.sideCurve * 2
+                height: root.height + launcherPanelBackground.edgeBleed
+                antialiasing: true
+
+                onWidthChanged: requestPaint()
+                onHeightChanged: requestPaint()
+
+                onPaint: {
+                    const context = getContext("2d")
+                    const left = launcherPanelBackground.sideCurve
+                    const right = left + root.width
+                    const bottom = height
+                    const topRadius = 24
+                    const bottomCurve = launcherPanelBackground.sideCurve
+
+                    context.clearRect(0, 0, width, height)
+
+                    // Extend the bottom corners outward to meet the screen edge.
+                    context.beginPath()
+                    context.moveTo(0, bottom)
+                    context.quadraticCurveTo(
+                        left, bottom,
+                        left, bottom - bottomCurve
+                    )
+
+                    // Normal top-left and top-right rounded corners.
+                    context.lineTo(left, topRadius)
+                    context.quadraticCurveTo(left, 0, left + topRadius, 0)
+                    context.lineTo(right - topRadius, 0)
+                    context.quadraticCurveTo(right, 0, right, topRadius)
+
+                    // Mirrored outward curve on the bottom-right corner.
+                    context.lineTo(right, bottom - bottomCurve)
+                    context.quadraticCurveTo(
+                        right, bottom,
+                        width, bottom
+                    )
+                    context.closePath()
+
+                    context.fillStyle = Theme.surfaceContainer
+                    context.fill()
+
+                    // Keep the screen-edge seam free of an extra border.
+                    context.beginPath()
+                    context.moveTo(0, bottom)
+                    context.quadraticCurveTo(
+                        left, bottom,
+                        left, bottom - bottomCurve
+                    )
+                    context.lineTo(left, topRadius)
+                    context.quadraticCurveTo(left, 0, left + topRadius, 0)
+                    context.lineTo(right - topRadius, 0)
+                    context.quadraticCurveTo(right, 0, right, topRadius)
+                    context.lineTo(right, bottom - bottomCurve)
+                    context.quadraticCurveTo(
+                        right, bottom,
+                        width, bottom
+                    )
+
+                    context.strokeStyle = Theme.outlineVariant
+                    context.lineWidth = 1
+                    context.stroke()
                 }
             }
+        }
 
-            ScriptModel {
-                id: filteredEntries
+        Column {
+            id: content
+            z: 1
 
-                objectProp: "id"
+            visible: !confirmationPopup.visible && !root.bootNextAuthorizing
 
-                values: {
-                    const query = root.searchQuery
+            x: 18
+            y: 18
 
-                    if (root.bootNextMode) {
-                        const entries = root.bootNextEntries
+            width: root.width - 36
+            spacing: 12
 
-                        if (query.length === 0)
-                            return entries
+            TextField {
+                id: search
 
-                        const terms = query.split(/\s+/)
+                width: parent.width
+                height: 50
 
-                        return entries.filter(function(entry) {
-                            const searchableText = [
-                                entry.name,
-                                entry.genericName,
-                                entry.comment,
-                                entry.bootId,
-                                entry.partition,
-                                entry.partUuid,
-                                entry.status,
-                                ...(entry.keywords || [])
-                            ].join(" ").toLowerCase()
+                placeholderText: root.bootNextMode
+                    ? "Select or search an operating system..."
+                    : root.commandMode
+                        ? "Search commands..."
+                        : "Search applications..."
 
-                            return terms.every(function(term) {
-                                return searchableText.includes(term)
-                            })
-                        })
-                    }
+                color: Theme.surfaceText
+                placeholderTextColor: Theme.surfaceVariantText
+                selectionColor: Theme.primary
+                selectedTextColor: Theme.primaryText
 
-                    if (root.commandMode) {
-                        const commands = root.commandEntries.filter(
-                            function(entry) {
-                                return entry.visible !== false
-                            }
-                        )
+                font.pixelSize: 16
 
-                        if (query.length === 0)
-                            return commands
+                selectByMouse: true
 
-                        const terms = query.split(/\s+/)
+                background: Rectangle {
+                    radius: 14
 
-                        return commands.filter(function(entry) {
-                            const searchableText = [
-                                entry.name,
-                                entry.genericName,
-                                entry.comment,
-                                entry.id,
-                                ...(entry.keywords || [])
-                            ].join(" ").toLowerCase()
-
-                            return terms.every(function(term) {
-                                return searchableText.includes(term)
-                            })
-                        })
-                    }
-
-                    const applications = [
-                        ...DesktopEntries.applications.values
-                    ].filter(function(application) {
-                        return application.name
-                            && !application.noDisplay
-                    }).sort(function(left, right) {
-                        return left.name.localeCompare(right.name)
-                    })
-
-                    if (query.length === 0)
-                        return applications
-
-                    const terms = query.split(/\s+/)
-
-                    return applications.filter(function(application) {
-                        const searchableText = [
-                            application.name,
-                            application.genericName,
-                            application.comment,
-                            application.id,
-                            application.execString,
-                            ...(application.keywords || []),
-                            ...(application.categories || [])
-                        ].join(" ").toLowerCase()
-
-                        return terms.every(function(term) {
-                            return searchableText.includes(term)
-                        })
-                    })
-                }
-            }
-
-            ListView {
-                id: appList
-
-                anchors.fill: parent
-
-                model: filteredEntries
-
-                spacing: 6
-                clip: true
-
-                visible: count > 0
-
-                boundsBehavior: Flickable.StopAtBounds
-
-                highlightFollowsCurrentItem: true
-                highlightMoveDuration: 180
-                highlightResizeDuration: 180
-
-                highlight: Rectangle {
-                    radius: 12
-
-                    color: Theme.secondaryContainer
+                    color: Theme.surfaceHigh
 
                     border.width: 1
-                    border.color: Theme.primary
-                }
 
-                onCountChanged: {
-                    if (count === 0) {
-                        currentIndex = -1
-                    } else if (
-                        currentIndex < 0
-                        || currentIndex >= count
-                    ) {
-                        currentIndex = 0
+                    border.color: search.activeFocus
+                        ? Theme.primary
+                        : Theme.outlineVariant
+
+                    Behavior on border.color {
+                        ColorAnimation {
+                            duration: 220
+                            easing.type: Easing.InOutCubic
+                        }
                     }
                 }
 
-                delegate: Rectangle {
-                    id: appDelegate
+                onTextChanged: {
+                    Qt.callLater(function() {
+                        appList.currentIndex = appList.count > 0
+                            ? 0
+                            : -1
 
-                    required property var modelData
-                    required property int index
+                        if (appList.count > 0) {
+                            appList.positionViewAtIndex(
+                                0,
+                                ListView.Beginning
+                            )
+                        }
+                    })
+                }
 
-                    onModelDataChanged: {
-                        appIcon.fallbackActive = false
+                Keys.priority: Keys.BeforeItem
+
+                Keys.onEscapePressed: {
+                    if (root.bootNextMode)
+                        root.exitBootNextMenu()
+                    else
+                        root.hide()
+                    event.accepted = true
+                }
+
+                Keys.onDownPressed: {
+                    root.moveSelection(1)
+                    event.accepted = true
+                }
+
+                Keys.onUpPressed: {
+                    root.moveSelection(-1)
+                    event.accepted = true
+                }
+
+                Keys.onReturnPressed: {
+                    root.launchSelected()
+                    event.accepted = true
+                }
+
+                Keys.onEnterPressed: {
+                    root.launchSelected()
+                    event.accepted = true
+                }
+            }
+
+            Text {
+                width: parent.width
+                visible: root.bootNextMode && root.bootNextError.length > 0
+                text: root.bootNextError
+                color: Theme.error
+                font.pixelSize: 12
+                wrapMode: Text.Wrap
+            }
+
+            Item {
+                id: resultsPanel
+
+                width: parent.width
+
+                height: appList.count === 0
+                    ? 42
+                    : Math.min(appList.count, 6) * 58
+                      + (Math.min(appList.count, 6) - 1)
+                      * appList.spacing
+
+                Behavior on height {
+                    NumberAnimation {
+                        duration: 220
+                        easing.type: Easing.OutCubic
+                    }
+                }
+
+                ScriptModel {
+                    id: filteredEntries
+
+                    objectProp: "id"
+
+                    values: {
+                        const query = root.searchQuery
+
+                        if (root.bootNextMode) {
+                            const entries = root.bootNextEntries
+
+                            if (query.length === 0)
+                                return entries
+
+                            const terms = query.split(/\s+/)
+
+                            return entries.filter(function(entry) {
+                                const searchableText = [
+                                    entry.name,
+                                    entry.genericName,
+                                    entry.comment,
+                                    entry.bootId,
+                                    entry.partition,
+                                    entry.partUuid,
+                                    entry.status,
+                                    ...(entry.keywords || [])
+                                ].join(" ").toLowerCase()
+
+                                return terms.every(function(term) {
+                                    return searchableText.includes(term)
+                                })
+                            })
+                        }
+
+                        if (root.commandMode) {
+                            const commands = root.commandEntries.filter(
+                                function(entry) {
+                                    return entry.visible !== false
+                                }
+                            )
+
+                            if (query.length === 0)
+                                return commands
+
+                            const terms = query.split(/\s+/)
+
+                            return commands.filter(function(entry) {
+                                const searchableText = [
+                                    entry.name,
+                                    entry.genericName,
+                                    entry.comment,
+                                    entry.id,
+                                    ...(entry.keywords || [])
+                                ].join(" ").toLowerCase()
+
+                                return terms.every(function(term) {
+                                    return searchableText.includes(term)
+                                })
+                            })
+                        }
+
+                        const applications = [
+                            ...DesktopEntries.applications.values
+                        ].filter(function(application) {
+                            return application.name
+                                && !application.noDisplay
+                        }).sort(function(left, right) {
+                            return left.name.localeCompare(right.name)
+                        })
+
+                        if (query.length === 0)
+                            return applications
+
+                        const terms = query.split(/\s+/)
+
+                        return applications.filter(function(application) {
+                            const searchableText = [
+                                application.name,
+                                application.genericName,
+                                application.comment,
+                                application.id,
+                                application.execString,
+                                ...(application.keywords || []),
+                                ...(application.categories || [])
+                            ].join(" ").toLowerCase()
+
+                            return terms.every(function(term) {
+                                return searchableText.includes(term)
+                            })
+                        })
+                    }
+                }
+
+                ListView {
+                    id: appList
+
+                    anchors.fill: parent
+
+                    model: filteredEntries
+
+                    spacing: 6
+                    clip: true
+
+                    visible: count > 0
+
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    highlightFollowsCurrentItem: true
+                    highlightMoveDuration: 180
+                    highlightResizeDuration: 180
+
+                    highlight: Rectangle {
+                        radius: 12
+
+                        color: Theme.secondaryContainer
+
+                        border.width: 1
+                        border.color: Theme.primary
                     }
 
-                    width: appList.width
-                    height: 58
+                    onCountChanged: {
+                        if (count === 0) {
+                            currentIndex = -1
+                        } else if (
+                            currentIndex < 0
+                            || currentIndex >= count
+                        ) {
+                            currentIndex = 0
+                        }
+                    }
 
-                    radius: 12
+                    delegate: Rectangle {
+                        id: appDelegate
 
-                    color: "transparent"
+                        required property var modelData
+                        required property int index
 
-                    Row {
-                        anchors.fill: parent
+                        onModelDataChanged: {
+                            appIcon.fallbackActive = false
+                        }
 
-                        anchors.leftMargin: 12
-                        anchors.rightMargin: 12
+                        width: appList.width
+                        height: 58
 
-                        spacing: 12
+                        radius: 12
+
+                        color: "transparent"
+
+                        Row {
+                            anchors.fill: parent
+
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 12
+
+                            spacing: 12
 
 
-                        ThemedIcon {
-                            id: appIcon
+                            ThemedIcon {
+                                id: appIcon
 
-                            property bool fallbackActive: false
+                                property bool fallbackActive: false
 
-                            width: 34
-                            height: 34
+                                width: 34
+                                height: 34
 
-                            anchors.verticalCenter: parent.verticalCenter
+                                anchors.verticalCenter: parent.verticalCenter
 
-                            artwork: fallbackActive
-                                ? root.missingIconSource
-                                : root.entryIconSource(
-                                    appDelegate.modelData
-                                )
+                                artwork: fallbackActive
+                                    ? root.missingIconSource
+                                    : root.entryIconSource(
+                                        appDelegate.modelData
+                                    )
 
-                            sourceSize.width: 34
-                            sourceSize.height: 34
+                                sourceSize.width: 34
+                                sourceSize.height: 34
 
-                            fillMode: Image.PreserveAspectFit
+                                fillMode: Image.PreserveAspectFit
 
-                            asynchronous: true
-                            cache: true
+                                asynchronous: true
+                                cache: true
 
-                            onStatusChanged: {
-                                if (
-                                    status === Image.Error
-                                    && !fallbackActive
-                                ) {
-                                    fallbackActive = true
+                                onStatusChanged: {
+                                    if (
+                                        status === Image.Error
+                                        && !fallbackActive
+                                    ) {
+                                        fallbackActive = true
+                                    }
+                                }
+                            }
+
+
+                            Column {
+                                width: parent.width - appIcon.width - 12
+
+                                anchors.verticalCenter: parent.verticalCenter
+
+                                spacing: 3
+
+                                Text {
+                                    width: parent.width
+
+                                    text: appDelegate.modelData.name
+
+                                    color: Theme.surfaceText
+                                    font.pixelSize: 15
+
+                                    elide: Text.ElideRight
+                                }
+
+                                Text {
+                                    width: parent.width
+
+                                    text: appDelegate.modelData.genericName
+                                        || appDelegate.modelData.comment
+                                        || appDelegate.modelData.id
+
+                                    color: appDelegate.modelData.isCurrent
+                                        ? Theme.primary
+                                        : Theme.surfaceVariantText
+                                    font.pixelSize: 12
+
+                                    elide: Text.ElideRight
                                 }
                             }
                         }
 
+                        MouseArea {
+                            id: mouseArea
 
-                        Column {
-                            width: parent.width - appIcon.width - 12
+                            anchors.fill: parent
 
-                            anchors.verticalCenter: parent.verticalCenter
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
 
-                            spacing: 3
-
-                            Text {
-                                width: parent.width
-
-                                text: appDelegate.modelData.name
-
-                                color: Theme.surfaceText
-                                font.pixelSize: 15
-
-                                elide: Text.ElideRight
+                            onEntered: {
+                                appList.currentIndex = appDelegate.index
                             }
 
-                            Text {
-                                width: parent.width
+                            onClicked: {
+                                appList.currentIndex = appDelegate.index
 
-                                text: appDelegate.modelData.genericName
-                                    || appDelegate.modelData.comment
-                                    || appDelegate.modelData.id
-
-                                color: appDelegate.modelData.isCurrent
-                                    ? Theme.primary
-                                    : Theme.surfaceVariantText
-                                font.pixelSize: 12
-
-                                elide: Text.ElideRight
+                                root.activateEntry(
+                                    appDelegate.modelData
+                                )
                             }
                         }
                     }
 
-                    MouseArea {
-                        id: mouseArea
+                    populate: Transition {
+                        ParallelAnimation {
+                            NumberAnimation {
+                                property: "opacity"
 
-                        anchors.fill: parent
+                                from: 0
+                                to: 1
 
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
+                                duration: 180
+                                easing.type: Easing.OutCubic
+                            }
 
-                        onEntered: {
-                            appList.currentIndex = appDelegate.index
-                        }
+                            NumberAnimation {
+                                property: "scale"
 
-                        onClicked: {
-                            appList.currentIndex = appDelegate.index
+                                from: 0.97
+                                to: 1
 
-                            root.activateEntry(
-                                appDelegate.modelData
-                            )
-                        }
-                    }
-                }
-
-                populate: Transition {
-                    ParallelAnimation {
-                        NumberAnimation {
-                            property: "opacity"
-
-                            from: 0
-                            to: 1
-
-                            duration: 180
-                            easing.type: Easing.OutCubic
-                        }
-
-                        NumberAnimation {
-                            property: "scale"
-
-                            from: 0.97
-                            to: 1
-
-                            duration: 220
-                            easing.type: Easing.OutCubic
+                                duration: 220
+                                easing.type: Easing.OutCubic
+                            }
                         }
                     }
-                }
 
-                add: Transition {
-                    ParallelAnimation {
-                        NumberAnimation {
-                            property: "opacity"
+                    add: Transition {
+                        ParallelAnimation {
+                            NumberAnimation {
+                                property: "opacity"
 
-                            from: 0
-                            to: 1
+                                from: 0
+                                to: 1
 
-                            duration: 170
-                            easing.type: Easing.OutCubic
+                                duration: 170
+                                easing.type: Easing.OutCubic
+                            }
+
+                            NumberAnimation {
+                                property: "scale"
+
+                                from: 0.97
+                                to: 1
+
+                                duration: 200
+                                easing.type: Easing.OutCubic
+                            }
                         }
+                    }
 
+                    remove: Transition {
+                        ParallelAnimation {
+                            NumberAnimation {
+                                property: "opacity"
+
+                                to: 0
+
+                                duration: 110
+                                easing.type: Easing.InCubic
+                            }
+
+                            NumberAnimation {
+                                property: "scale"
+
+                                to: 0.96
+
+                                duration: 110
+                                easing.type: Easing.InCubic
+                            }
+                        }
+                    }
+
+                    displaced: Transition {
                         NumberAnimation {
-                            property: "scale"
-
-                            from: 0.97
-                            to: 1
+                            properties: "y"
 
                             duration: 200
                             easing.type: Easing.OutCubic
                         }
                     }
-                }
 
-                remove: Transition {
-                    ParallelAnimation {
-                        NumberAnimation {
-                            property: "opacity"
-
-                            to: 0
-
-                            duration: 110
-                            easing.type: Easing.InCubic
-                        }
-
-                        NumberAnimation {
-                            property: "scale"
-
-                            to: 0.96
-
-                            duration: 110
-                            easing.type: Easing.InCubic
-                        }
+                    Component.onCompleted: {
+                        currentIndex = count > 0 ? 0 : -1
                     }
                 }
 
-                displaced: Transition {
-                    NumberAnimation {
-                        properties: "y"
+                Text {
+                    anchors.fill: parent
 
-                        duration: 200
-                        easing.type: Easing.OutCubic
-                    }
+                    visible: appList.count === 0
+
+                    text: root.bootNextMode
+                        ? (root.bootNextLoading
+                            ? "Loading EFI boot entries..."
+                            : root.bootNextError || "No EFI boot entries found")
+                        : root.commandMode
+                            ? (root.searchQuery.length > 0
+                                ? "No commands found"
+                                : "No commands available")
+                            : (root.searchQuery.length > 0
+                                ? "No applications found"
+                                : "No desktop applications available")
+
+                    color: Theme.surfaceVariantText
+                    font.pixelSize: 14
+
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
                 }
-
-                Component.onCompleted: {
-                    currentIndex = count > 0 ? 0 : -1
-                }
-            }
-
-            Text {
-                anchors.fill: parent
-
-                visible: appList.count === 0
-
-                text: root.bootNextMode
-                    ? (root.bootNextLoading
-                        ? "Loading EFI boot entries..."
-                        : root.bootNextError || "No EFI boot entries found")
-                    : root.commandMode
-                        ? (root.searchQuery.length > 0
-                            ? "No commands found"
-                            : "No commands available")
-                        : (root.searchQuery.length > 0
-                            ? "No applications found"
-                            : "No desktop applications available")
-
-                color: Theme.surfaceVariantText
-                font.pixelSize: 14
-
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
             }
         }
     }
-
 
     Popup {
         id: confirmationPopup
