@@ -22,7 +22,9 @@ same commands. Keep the executable permissions on the scripts in `scripts/`.
 ## Edge hover
 
 The targets are four logical pixels high. Rest the mouse at the edge briefly
-and then move it into the panel. Move away to dismiss the panel.
+and then move it into the panel. Move away to dismiss a small panel. The
+full-screen workspace overview stays open until you select a workspace, use
+its close button, click the backdrop outside the grid, or press Escape.
 
 | Menu | Edge target |
 | --- | --- |
@@ -40,13 +42,17 @@ reservation, and the edge targets are transparent. Edge hover can be switched of
 
 ## Workspace overview
 
-Hover at the top-left edge to see the workspaces reported by Hyprland across
-connected displays. Click a card to switch; the panel closes with an eased
-slide and Hyprland applies its configured workspace transition. Window
-thumbnails are captured while their cards are in view when the compositor
-exposes the window capture protocol. Window positions, titles and icons provide
-a fallback. The overview includes existing empty workspaces reported by the
-compositor.
+Hover at the top-left edge to open the overview across the entire current
+monitor. The reveal expands from the corner, with a light sweep and staggered
+workspace cards. The grid includes workspaces reported by Hyprland across
+connected monitors, including existing empty workspaces. Click a card or use
+the arrow keys and Enter to switch. The overview animates out as Hyprland
+applies its configured workspace transition.
+
+The workspace cards use Quickshell's live window capture when the compositor
+exposes the window export protocol and supplies frames. Streams are limited
+to visible cards and capped per card to reduce graphics load. Otherwise, the
+workspace preview shows the window layout, titles and available app icons.
 
 ## Shortcut commands
 

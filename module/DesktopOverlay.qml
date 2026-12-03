@@ -23,13 +23,14 @@ PanelWindow {
     property string menu: ""
     property bool hoverOpened: false
     property bool grabReady: false
-    readonly property bool edgesEnabled: Preferences.edgeHover && !settingsOpen
+    property bool workspaceHoverArmed: true
+    readonly property bool edgesEnabled: Preferences.edgeHover && !settingsOpen && !workspaces.visible
     readonly property bool modalLauncher: menu === "launcher" && launcher.modalInteraction
     readonly property bool overMenu: {
         switch (menu) {
         case "launcher": return launcherPointer.hovered || launcherEdge.hovered || modalLauncher
         case "clipboard": return clipboardPointer.hovered || clipboardEdge.hovered
-        case "workspaces": return workspaces.hovered || workspacesEdge.hovered
+        case "workspaces": return true
         case "quicksettings": return quicksettings.hovered || quickEdge.hovered
         case "navbar": return navbar.hovered || navbarEdge.hovered
         default: return false
@@ -45,7 +46,7 @@ PanelWindow {
     WlrLayershell.namespace: "uwu-overlay"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: !menu ? WlrKeyboardFocus.None
-        : (!hoverOpened || menu === "launcher" || menu === "clipboard") ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
+        : (!hoverOpened || menu === "launcher" || menu === "clipboard" || menu === "workspaces") ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
     color: "transparent"
     visible: Preferences.edgeHover || !!menu || launcher.visible || clipboard.visible
         || quicksettings.visible || navbar.visible || workspaces.visible
@@ -217,11 +218,8 @@ PanelWindow {
             bottomLeftRadius: navbar.cornerRadius
         }
         Region {
-            x: Math.round(workspaces.x)
-            y: Math.round(workspaces.y)
-            width: workspaces.open ? Math.round(workspaces.width) : 0
-            height: workspaces.open ? Math.round(workspaces.height) : 0
-            bottomRightRadius: workspaces.cornerRadius
+            width: workspaces.visible ? root.width : 0
+            height: workspaces.visible ? root.height : 0
         }
         Region {
             width: root.modalLauncher ? root.width : 0
@@ -298,10 +296,17 @@ PanelWindow {
         id: workspacesEdge
         anchors.top: parent.top
         anchors.left: parent.left
+        z: 11
         width: navbarEdge.width
         height: navbarEdge.height
-        available: root.edgesEnabled
-        onEntered: root.openMenu("workspaces", true)
+        available: root.edgesEnabled && root.workspaceHoverArmed
+        onHoveredChanged: if (!hovered) root.workspaceHoverArmed = true
+        onEntered: {
+            if (root.menu && !root.hoverOpened)
+                return
+            root.workspaceHoverArmed = false
+            root.openMenu("workspaces", true)
+        }
     }
 
     EdgeTrigger {

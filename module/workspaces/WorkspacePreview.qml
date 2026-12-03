@@ -13,6 +13,7 @@ AbstractButton {
     required property var workspace
     property bool highlighted: false
     property bool captureAllowed: false
+    property int captureLimit: 6
 
     readonly property var windows: workspace ? workspace.toplevels.values.filter(window =>
         window && window.lastIpcObject?.mapped !== false) : []
@@ -126,11 +127,15 @@ AbstractButton {
                         clip: true
 
                         Loader {
-                            id: snapshot
+                            id: stream
                             anchors.fill: parent
                             anchors.margins: 1
-                            active: root.captureAllowed && !!tile.windowHandle && tile.index < 6
+                            active: root.captureAllowed && !!tile.windowHandle && tile.index < root.captureLimit
                             asynchronous: true
+                            opacity: item?.hasContent ? 1 : 0
+                            Behavior on opacity {
+                                NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                            }
                             source: "WorkspaceWindowCapture.qml"
                             onLoaded: item.windowHandle = Qt.binding(() => tile.windowHandle)
                         }
@@ -139,7 +144,8 @@ AbstractButton {
                             anchors.centerIn: parent
                             width: Math.max(0, parent.width - 8)
                             spacing: 1
-                            visible: !snapshot.item?.hasContent && tile.width > 22 && tile.height > 16
+                            visible: opacity > 0 && tile.width > 22 && tile.height > 16
+                            opacity: 1 - stream.opacity
 
                             Image {
                                 Layout.alignment: Qt.AlignHCenter
