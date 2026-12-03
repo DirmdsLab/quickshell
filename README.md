@@ -38,8 +38,10 @@ top-left edge.
 Targets scale down on narrow outputs. Navbar slides down from the top-right
 corner, and Quick Settings slides up from the bottom-right corner. Their curved
 edges merge with the screen edge while open. A closed panel uses no screen
-reservation, and the edge targets are transparent. Edge hover can be switched off in
-**Settings → Appearance**. An IPC-opened panel can also be closed with Escape.
+reservation, and the edge targets are transparent. Disable all edge triggers
+through **Settings → Appearance → Edge hover** or the appearance IPC actions
+below. This setting is saved and applies across monitors. Panel shortcuts stay
+available while hover is off.
 
 ## Workspace overview
 
@@ -50,9 +52,11 @@ switch. Choosing a regular workspace closes any open special workspace on the
 relevant source and destination monitors before activating the regular workspace.
 
 A card with multiple windows shows up to three dots at its top-right corner.
-Right-click that card to open its full window list, including windows beyond the
-three-dot indicator. Select a window to activate its workspace and focus it.
-Cards with zero or one window skip the window menu.
+Right-click it to replace the workspace overview with a full-screen grid of
+individual window previews, including windows beyond the three-dot indicator.
+Select a window to activate its workspace and focus it. Press Escape in the
+window grid to return to the workspace cards. Cards with zero or one window
+skip the window grid.
 
 The reveal expands from the corner with a light sweep and staggered cards.
 In **Settings → Appearance → Workspace background**, pick **Sky**, **Azure**,
@@ -105,7 +109,9 @@ use the same special-workspace closing behavior as clicking a card.
 | --- | --- |
 | Switch between Light and Dark | `qs ipc call appearance toggleTheme` |
 | Pick a theme | `qs ipc call appearance setTheme dark` |
-| Toggle edge hover | `qs ipc call appearance toggleEdgeHover` |
+| Toggle all edge hover | `qs ipc call appearance toggleEdgeHover` |
+| Disable all edge hover | `qs ipc call appearance disableEdgeHover` |
+| Enable all edge hover | `qs ipc call appearance enableEdgeHover` |
 | Set workspace opacity | `qs ipc call appearance setWorkspaceOpacity 63` |
 | Adjust workspace opacity | `qs ipc call -- appearance stepWorkspaceOpacity -5` |
 | Pick a blue tint | `qs ipc call appearance setWorkspaceBlue azure` |
@@ -165,6 +171,7 @@ For Hyprlang configuration, use the key combinations below as examples.
 bind = SUPER, W, exec, qs ipc call workspaces toggle
 bind = SUPER, 2, exec, qs ipc call workspaces switchTo 2
 bind = SUPER, comma, exec, qs ipc call settings openPage appearance
+bind = SUPER SHIFT, H, exec, qs ipc call appearance toggleEdgeHover
 bind = , XF86AudioLowerVolume, exec, qs ipc call -- controls stepVolume -5
 ```
 
@@ -174,6 +181,7 @@ For a Lua configuration, the equivalent examples are:
 hl.bind("SUPER + W", hl.dsp.exec_cmd("qs ipc call workspaces toggle"))
 hl.bind("SUPER + 2", hl.dsp.exec_cmd("qs ipc call workspaces switchTo 2"))
 hl.bind("SUPER + comma", hl.dsp.exec_cmd("qs ipc call settings openPage appearance"))
+hl.bind("SUPER + SHIFT + H", hl.dsp.exec_cmd("qs ipc call appearance toggleEdgeHover"))
 hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("qs ipc call -- controls stepVolume -5"))
 ```
 

@@ -140,6 +140,14 @@ PanelWindow {
             closeMenu(menu)
     }
 
+    Connections {
+        target: Preferences
+        function onEdgeHoverChanged() {
+            if (!Preferences.edgeHover && root.hoverOpened && root.menu && !root.modalLauncher)
+                root.closeMenu(root.menu)
+        }
+    }
+
     Timer {
         id: closeDelay
         interval: 550

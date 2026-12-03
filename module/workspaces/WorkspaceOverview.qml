@@ -85,7 +85,7 @@ FocusScope {
     function hide() { open = false }
 
     function focusPanel() {
-        if (open && !windowMenu.visible)
+        if (open && !windowPreview.open)
             board.forceActiveFocus()
     }
 
@@ -119,9 +119,11 @@ FocusScope {
             window && window.lastIpcObject?.mapped !== false) : []
     }
 
-    function openWindowMenu(card) {
-        if (open && card.windows.length > 1)
-            windowMenu.showFor(card.workspace, card.mapToItem(root, card.width - 8, 14))
+    function openWindowPreview(card) {
+        if (open && card.windows.length > 1) {
+            selectedIndex = card.workspaceIndex
+            windowPreview.showFor(card.workspace)
+        }
     }
 
     function selectWorkspace(workspace, window) {
@@ -145,10 +147,9 @@ FocusScope {
     }
 
     onOpenChanged: {
-        if (!open) {
-            windowMenu.dismiss()
+        if (!open)
             return
-        }
+        windowPreview.dismiss()
         Hyprland.refreshToplevels()
         Qt.callLater(() => {
             if (!root.open)
@@ -156,6 +157,11 @@ FocusScope {
             root.selectedIndex = Math.max(0, root.workspaces.findIndex(workspace => workspace.focused))
             root.scrollToSelection()
         })
+    }
+
+    onVisibleChanged: {
+        if (!visible)
+            windowPreview.dismiss()
     }
 
     WorkspaceSwitch { id: workspaceSwitch }
@@ -180,7 +186,13 @@ FocusScope {
         sequence: "Escape"
         context: Qt.WindowShortcut
         enabled: root.open
-        onActivated: root.hide()
+        autoRepeat: false
+        onActivated: {
+            if (windowPreview.open)
+                windowPreview.dismiss()
+            else
+                root.hide()
+        }
     }
 
     Item {
@@ -218,8 +230,12 @@ FocusScope {
         }
 
         Item {
+            id: workspacePage
             width: root.width
             height: root.height
+            enabled: root.open && !windowPreview.open
+            visible: windowPreview.progress < 1
+            opacity: 1 - windowPreview.progress
 
             MouseArea {
                 anchors.fill: parent
@@ -297,11 +313,12 @@ FocusScope {
                                     || (workspaceIndex === root.selectedIndex && board.activeFocus)
                                 enabled: root.open && cardMotion > 0.58
                                 captureLimit: root.captureLimit
-                                captureAllowed: root.visible && cardMotion > (root.open ? 0.66 : 0.23)
+                                captureAllowed: workspacePage.visible && windowPreview.progress < 0.65
+                                    && cardMotion > (root.open ? 0.66 : 0.23)
                                     && boardRow.y + card.height > board.contentY
                                     && boardRow.y < board.contentY + board.height
                                 onClicked: root.selectWorkspace(workspace)
-                                onWindowMenuRequested: root.openWindowMenu(card)
+                                onWindowMenuRequested: root.openWindowPreview(card)
                             }
                         }
                     }
@@ -317,12 +334,21 @@ FocusScope {
                 font.pixelSize: 16
             }
         }
-    }
 
-    WorkspaceWindowMenu {
-        id: windowMenu
-        entries: root.windowsFor(windowMenu.workspace)
-        onWindowSelected: window => root.selectWorkspace(windowMenu.workspace, window)
-        onDismissed: if (root.open) root.focusPanel()
+        Item {
+            width: root.width
+            height: root.height
+            enabled: root.open
+
+            WorkspaceWindowMenu {
+                id: windowPreview
+                entries: root.windowsFor(windowPreview.workspace)
+                onWindowSelected: window => root.selectWorkspace(windowPreview.workspace, window)
+                onOpenChanged: {
+                    if (!open && root.open)
+                        Qt.callLater(root.focusPanel)
+                }
+            }
+        }
     }
 }

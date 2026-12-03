@@ -28,6 +28,14 @@ Item {
             Preferences.apply("edgeHover", !Preferences.edgeHover)
         }
 
+        function disableEdgeHover(): void {
+            Preferences.apply("edgeHover", false)
+        }
+
+        function enableEdgeHover(): void {
+            Preferences.apply("edgeHover", true)
+        }
+
         function setWorkspaceOpacity(percent: int): void {
             Preferences.setWorkspaceOpacity(percent)
         }
