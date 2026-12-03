@@ -1,6 +1,11 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
+import QtQuick.Dialogs
+import QtQuick.Effects
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Io
 import "../../core"
 import "../../ui"
 
@@ -12,6 +17,189 @@ ColumnLayout {
     SystemClock {
         id: clock
         precision: SystemClock.Minutes
+    }
+
+    property var specs: ({})
+    readonly property string loginName: specs.username || Quickshell.env("USER") || ""
+    readonly property string displayName: specs.displayName || loginName || "Local user"
+
+    Process {
+        command: [SystemState.helper, "system-specs"]
+        running: true
+
+        stdout: StdioCollector { id: systemSpecs }
+
+        onExited: (code, status) => {
+            if (code !== 0 || status !== 0)
+                return
+            const info = {}
+            for (const line of systemSpecs.text.split("\n")) {
+                const separator = line.indexOf("=")
+                if (separator > 0)
+                    info[line.slice(0, separator)] = line.slice(separator + 1)
+            }
+            root.specs = info
+        }
+    }
+
+    FileDialog {
+        id: photoDialog
+        title: "Choose a profile photo"
+        parentWindow: root.Window.window
+        fileMode: FileDialog.OpenFile
+        nameFilters: ["Images (*.jpg *.jpeg *.png *.webp *.bmp *.avif)", "All files (*)"]
+        onAccepted: Preferences.setProfilePhoto(selectedFile)
+    }
+
+    Rectangle {
+        Layout.fillWidth: true
+        implicitHeight: accountContent.implicitHeight + 30
+        radius: 24
+        color: Theme.primaryContainer
+
+        RowLayout {
+            id: accountContent
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.leftMargin: 15
+            anchors.rightMargin: 15
+            y: 15
+            spacing: 13
+
+            Rectangle {
+                id: avatar
+                Layout.preferredWidth: 72
+                Layout.preferredHeight: 72
+                radius: width / 2
+                color: Theme.primary
+
+                PanelLabel {
+                    anchors.centerIn: parent
+                    visible: accountPhoto.status !== Image.Ready
+                    text: root.displayName.trim().split(/\s+/).slice(0, 2)
+                        .map(part => part.charAt(0).toUpperCase()).join("") || "?"
+                    color: Theme.primaryText
+                    font.pixelSize: 23
+                    font.weight: Font.DemiBold
+                }
+
+                Rectangle {
+                    id: photoMask
+                    anchors.fill: parent
+                    radius: width / 2
+                    layer.enabled: true
+                    visible: false
+                }
+
+                Image {
+                    id: accountPhoto
+                    anchors.fill: parent
+                    source: Preferences.hasProfilePhoto ? Preferences.profilePhotoUrl : ""
+                    sourceSize: Qt.size(200, 200)
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    cache: false
+                    layer.enabled: true
+                    layer.effect: MultiEffect {
+                        maskEnabled: true
+                        maskSource: photoMask
+                    }
+
+                    Connections {
+                        target: Preferences
+                        function onProfilePhotoRevisionChanged() {
+                            accountPhoto.source = ""
+                            if (Preferences.hasProfilePhoto)
+                                accountPhoto.source = Preferences.profilePhotoUrl
+                        }
+                    }
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                spacing: 4
+
+                PanelLabel {
+                    Layout.fillWidth: true
+                    text: root.displayName
+                    color: Theme.primaryContainerText
+                    font.pixelSize: 21
+                    font.weight: Font.DemiBold
+                    elide: Text.ElideRight
+                }
+
+                PanelLabel {
+                    Layout.fillWidth: true
+                    text: [root.loginName ? "@" + root.loginName : "", SystemState.status.host].filter(Boolean).join(" · ")
+                    color: Theme.primaryContainerText
+                    opacity: 0.83
+                    elide: Text.ElideRight
+                    font.pixelSize: 12
+                }
+
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    ActionButton {
+                        text: Preferences.hasProfilePhoto ? "Change photo" : "Choose photo"
+                        enabled: !Preferences.profilePhotoBusy
+                        onClicked: photoDialog.open()
+                    }
+
+                    ActionButton {
+                        text: "Remove photo"
+                        visible: Preferences.hasProfilePhoto
+                        enabled: !Preferences.profilePhotoBusy
+                        onClicked: Preferences.removeProfilePhoto()
+                    }
+                }
+
+                PanelLabel {
+                    Layout.fillWidth: true
+                    visible: text.length > 0
+                    text: Preferences.profilePhotoError
+                        || (accountPhoto.status === Image.Error ? "The saved photo could not be opened." : "")
+                    wrapMode: Text.Wrap
+                    color: Theme.primaryContainerText
+                    font.pixelSize: 12
+                }
+            }
+        }
+    }
+
+    PanelLabel {
+        Layout.topMargin: 6
+        text: "Device specifications"
+        font.weight: Font.DemiBold
+    }
+
+    SettingRow {
+        Layout.fillWidth: true
+        label: SystemState.status.system || "Operating system"
+        detail: [root.specs.model, SystemState.status.kernel, SystemState.status.architecture]
+            .filter(Boolean).join(" · ")
+    }
+
+    SettingRow {
+        Layout.fillWidth: true
+        label: "Processor"
+        detail: [root.specs.processor, root.specs.threads ? root.specs.threads + " logical processors" : ""]
+            .filter(Boolean).join(" · ") || "Unavailable"
+    }
+
+    SettingRow {
+        Layout.fillWidth: true
+        label: "Memory"
+        detail: root.specs.memory || "Unavailable"
+    }
+
+    SettingRow {
+        Layout.fillWidth: true
+        label: "Graphics"
+        detail: root.specs.graphics || "Unavailable"
     }
 
     SettingRow {
@@ -94,12 +282,5 @@ ColumnLayout {
                 Quickshell.execDetached([manager].concat(args))
             }
         }
-    }
-
-    SettingRow {
-        Layout.fillWidth: true
-        label: SystemState.status.system || "System information"
-        detail: [SystemState.status.host, SystemState.status.kernel, SystemState.status.architecture]
-            .filter(Boolean).join(" · ")
     }
 }

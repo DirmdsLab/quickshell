@@ -190,14 +190,14 @@ PanelWindow {
             y: Math.round(quicksettings.y)
             width: quicksettings.open ? Math.round(quicksettings.width) : 0
             height: quicksettings.open ? Math.round(quicksettings.height) : 0
-            radius: quicksettings.cornerRadius
+            topLeftRadius: quicksettings.cornerRadius
         }
         Region {
             x: Math.round(navbar.x)
             y: Math.round(navbar.y)
             width: navbar.open ? Math.round(navbar.width) : 0
             height: navbar.open ? Math.round(navbar.height) : 0
-            radius: navbar.cornerRadius
+            bottomLeftRadius: navbar.cornerRadius
         }
         Region {
             width: root.modalLauncher ? root.width : 0
@@ -252,8 +252,8 @@ PanelWindow {
 
     EdgeTrigger {
         id: quickEdge
-        anchors.top: parent.top
-        anchors.right: navbarEdge.left
+        anchors.bottom: parent.bottom
+        anchors.right: parent.right
         width: Math.min(152, parent.width / 4)
         height: 4
         available: root.edgesEnabled

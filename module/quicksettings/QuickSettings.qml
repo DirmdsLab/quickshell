@@ -14,10 +14,10 @@ PanelCard {
 
     width: parent ? Math.min(474, parent.width - 16) : 474
     height: Math.min(parent ? parent.height - 12 : 520, 520, 40 + header.implicitHeight + controls.implicitHeight)
-    anchors.top: parent.top
+    attachToBottom: true
+    anchors.bottom: parent.bottom
     anchors.right: parent.right
-    anchors.rightMargin: 10
-    anchors.topMargin: 8 - (height + 8) * (1 - progress)
+    anchors.bottomMargin: -(height + edgeCurve) * (1 - progress)
 
     onOpenChanged: {
         if (open)

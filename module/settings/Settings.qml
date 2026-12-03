@@ -22,7 +22,7 @@ FloatingWindow {
         { key: "sound", title: "Sound", glyph: "♫", tags: "volume audio mute microphone output speakers" },
         { key: "notifications", title: "Notifications", glyph: "●", tags: "history do not disturb apps alerts" },
         { key: "apps", title: "Apps & permissions", glyph: "▦", tags: "default browser apps flatpak privacy" },
-        { key: "system", title: "System", glyph: "⚙", tags: "battery storage lock locale time updates about version" }
+        { key: "system", title: "System", glyph: "⚙", tags: "profile avatar photo hardware specs cpu gpu ram battery storage lock locale time updates about version" }
     ]
     readonly property var filteredPages: pages.filter(entry => {
         const term = search.text.trim().toLowerCase()
@@ -222,7 +222,7 @@ FloatingWindow {
             SettingRow {
                 Layout.fillWidth: true
                 label: "Edge hover"
-                detail: "Top right for Navbar, just left for Quick Settings, bottom center for Launcher."
+                detail: "Top right for Navbar, bottom right for Quick Settings, bottom center for Launcher."
 
                 ActionButton {
                     text: Preferences.edgeHover ? "On" : "Off"

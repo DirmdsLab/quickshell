@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import Quickshell
 import Quickshell.Services.Notifications
@@ -7,10 +9,10 @@ Item {
     id: root
     visible: false
 
-    property var current: null
-    property var queue: []
+    property var entries: []
     property var history: []
     property var knownApps: []
+    property bool paused: false
     signal toastRequested()
 
     function clearHistory() { history = [] }
@@ -21,31 +23,40 @@ Item {
             knownApps = knownApps.concat([app])
 
         if (Preferences.keepHistory && !notification.transient) {
-            const entry = {
+            const detail = {
                 id: notification.id,
                 app: app,
                 title: notification.summary,
                 body: notification.body,
                 time: new Date()
             }
-            history = [entry].concat(history.filter(item => item.id !== entry.id)).slice(0, 60)
+            history = [detail].concat(history.filter(item => item.id !== detail.id)).slice(0, 60)
         }
 
         notification.tracked = true
         if (blocked(notification)) {
-            Qt.callLater(notification.expire)
+            Qt.callLater(() => { if (notification) notification.expire() })
             return
         }
 
-        if (current === notification) {
-            timeout.restart()
+        const lifetime = lifetimeComponent.createObject(root, {
+            notification: notification,
+            notificationId: notification.id
+        })
+        if (!lifetime) {
+            Qt.callLater(() => { if (notification) notification.expire() })
             return
         }
-        if (queue.includes(notification))
-            return
 
-        queue = queue.concat([notification])
-        showNext()
+        if (entries.length === 0)
+            toastRequested()
+        entries = [{ id: notification.id, notice: notification, lifetime: lifetime }].concat(entries)
+
+        if (entries.length > 20)
+            entries[entries.length - 1].notice.expire()
+
+        if (Preferences.notificationSound && SystemState.status.sound === "yes")
+            Quickshell.execDetached(["canberra-gtk-play", "--id=message-new-instant"])
     }
 
     function blocked(notification) {
@@ -53,27 +64,20 @@ Item {
             || (Preferences.doNotDisturb && notification.urgency !== NotificationUrgency.Critical)
     }
 
-    function showNext() {
-        if (current || queue.length === 0)
+    function remove(notificationId) {
+        const entry = entries.find(item => item.id === notificationId)
+        if (!entry)
             return
-        const notification = queue[0]
-        queue = queue.slice(1)
-        if (!notification) {
-            Qt.callLater(showNext)
-            return
-        }
-        if (blocked(notification)) {
-            notification.expire()
-            Qt.callLater(showNext)
-            return
-        }
-        toastRequested()
-        current = notification
-        if (Preferences.notificationSound && SystemState.status.sound === "yes")
-            Quickshell.execDetached(["canberra-gtk-play", "--id=message-new-instant"])
+        entries = entries.filter(item => item.id !== notificationId)
+        entry.lifetime.destroy()
     }
 
-    property bool hovered: false
+    function expireBlocked() {
+        for (const entry of entries.slice()) {
+            if (entry.notice && blocked(entry.notice))
+                entry.notice.expire()
+        }
+    }
 
     NotificationServer {
         bodySupported: true
@@ -84,36 +88,35 @@ Item {
     }
 
     Connections {
-        target: root.current
-        function onClosed() {
-            root.current = null
-            Qt.callLater(root.showNext)
-        }
-    }
-
-    Connections {
         target: Preferences
         function onKeepHistoryChanged() {
             if (!Preferences.keepHistory)
                 root.clearHistory()
         }
-        function onDoNotDisturbChanged() {
-            if (root.current && root.blocked(root.current))
-                root.current.expire()
-        }
-        function onMutedAppsChanged() {
-            if (root.current && root.blocked(root.current))
-                root.current.expire()
-        }
+        function onDoNotDisturbChanged() { root.expireBlocked() }
+        function onMutedAppsChanged() { root.expireBlocked() }
     }
 
-    Timer {
-        id: timeout
-        interval: root.current && root.current.expireTimeout > 0 ? root.current.expireTimeout : 5500
-        running: !!root.current && root.current.expireTimeout !== 0 && !root.hovered
-        onTriggered: {
-            if (root.current)
-                root.current.expire()
+    Component {
+        id: lifetimeComponent
+
+        Timer {
+            id: lifetime
+            required property var notification
+            required property int notificationId
+
+            interval: notification && notification.expireTimeout > 0 ? notification.expireTimeout : 5500
+            running: !!notification && notification.expireTimeout !== 0 && !root.paused
+
+            property Connections watcher: Connections {
+                target: lifetime.notification
+                function onClosed() { root.remove(lifetime.notificationId) }
+            }
+
+            onTriggered: {
+                if (notification)
+                    notification.expire()
+            }
         }
     }
 }

@@ -16,6 +16,12 @@ Item {
     property int screenTimeout: 0
     property var mutedApps: []
     property string saveError: ""
+    property bool hasProfilePhoto: false
+    property int profilePhotoRevision: 0
+    property string profilePhotoError: ""
+    readonly property bool profilePhotoBusy: photoOperation.running
+    readonly property string profilePhotoPath: Quickshell.statePath("profile-photo")
+    readonly property url profilePhotoUrl: Qt.resolvedUrl(profilePhotoPath)
     readonly property var timeoutOptions: [0, 60, 180, 300, 600, 900]
 
     function apply(key, value) {
@@ -27,7 +33,8 @@ Item {
             keepHistory: keepHistory,
             notificationSound: notificationSound,
             screenTimeout: screenTimeout,
-            mutedApps: mutedApps
+            mutedApps: mutedApps,
+            hasProfilePhoto: hasProfilePhoto
         }, null, 2) + "\n")
     }
 
@@ -39,6 +46,39 @@ Item {
         else
             next.splice(index, 1)
         apply("mutedApps", next)
+    }
+
+    function setProfilePhoto(url) {
+        const source = url.toString()
+        if (!source.startsWith("file:///") || photoOperation.running)
+            return
+        profilePhotoError = ""
+        photoOperation.addingPhoto = true
+        photoOperation.exec([Quickshell.shellPath("scripts/system-controls"), "profile-photo-set",
+            decodeURIComponent(source.slice(7)), profilePhotoPath])
+    }
+
+    function removeProfilePhoto() {
+        if (photoOperation.running)
+            return
+        profilePhotoError = ""
+        photoOperation.addingPhoto = false
+        photoOperation.exec([Quickshell.shellPath("scripts/system-controls"), "profile-photo-remove", profilePhotoPath])
+    }
+
+    Process {
+        id: photoOperation
+        property bool addingPhoto: false
+        stderr: StdioCollector { id: photoError }
+
+        onExited: (code, status) => {
+            if (code !== 0 || status !== 0) {
+                root.profilePhotoError = photoError.text.trim() || "The profile photo could not be updated."
+                return
+            }
+            root.apply("hasProfilePhoto", addingPhoto)
+            root.profilePhotoRevision += 1
+        }
     }
 
     FileView {
@@ -68,6 +108,7 @@ Item {
             if (typeof saved.keepHistory === "boolean")
                 keepHistory = saved.keepHistory
             notificationSound = saved.notificationSound === true
+            hasProfilePhoto = saved.hasProfilePhoto === true
             if (timeoutOptions.includes(saved.screenTimeout))
                 screenTimeout = saved.screenTimeout
             if (Array.isArray(saved.mutedApps))

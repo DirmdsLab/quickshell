@@ -27,11 +27,13 @@ and then move it into the panel. Move away to dismiss the panel.
 | Menu | Edge target |
 | --- | --- |
 | Navbar | Top-right 96 logical pixels |
-| Quick Settings | The next 152 logical pixels immediately to the left of the Navbar target |
+| Quick Settings | Bottom-right 152 logical pixels |
 | Launcher | Bottom-center 220 logical pixels |
 
-Targets scale down on narrow outputs. A closed panel uses no screen reservation,
-and the edge targets are transparent. Edge hover can be switched off in
+Targets scale down on narrow outputs. Navbar slides down from the top-right
+corner, and Quick Settings slides up from the bottom-right corner. Their curved
+edges merge with the screen edge while open. A closed panel uses no screen
+reservation, and the edge targets are transparent. Edge hover can be switched off in
 **Settings → Appearance**. An IPC-opened panel can also be closed with Escape.
 
 ## Shortcut commands
@@ -63,12 +65,24 @@ find it, select the same configuration explicitly with
 notify-send "center atas"
 ```
 
-The island appears at the top center of the focused display. UwU Shell needs
+The island appears at the top center of the focused display and is up to 680
+logical pixels wide. When multiple notifications are active, the newest card
+sits in front and up to two cards peek out underneath. Use the notification
+count to expand the stack and dismiss or act on an individual alert. UwU Shell needs
 the `org.freedesktop.Notifications` session D-Bus name. Stop any other
 notification daemon that owns the name, such as Dunst, Mako or SwayNotificationCenter,
 before running this shell as the notification daemon. Notification history is
 kept for the current shell session. Do Not Disturb, per-app controls and sounds
 are in **Settings → Notifications**.
+
+## User profile and device specifications
+
+In **Settings → System**, choose a local image using **Choose photo**. The shell
+keeps its own copy of the selected image in its state directory. **Remove photo**
+removes that copy and returns to the account initials. The profile name comes
+from the current Linux account. The System page shows the processor, memory,
+graphics when available through `lspci`, operating system, kernel, architecture
+and home storage.
 
 ## System integrations
 

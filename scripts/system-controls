@@ -64,6 +64,53 @@ case "${1:-}" in
             printf 'system=%s\n' "${PRETTY_NAME:-Linux}"
         fi
         ;;
+    system-specs)
+        user_name=$(id -un)
+        display_name=""
+        if has getent; then
+            display_name=$(getent passwd "$user_name" | awk -F: '{ split($5, names, ","); print names[1] }' || true)
+        fi
+        printf 'username=%s\n' "$user_name"
+        printf 'displayName=%s\n' "${display_name:-$user_name}"
+
+        processor=""
+        if has lscpu; then
+            processor=$(lscpu | awk -F: '/^Model name:/ && !found { sub(/^ +/, "", $2); print $2; found=1 }' || true)
+        fi
+        if [[ -z "$processor" && -r /proc/cpuinfo ]]; then
+            processor=$(awk -F: '/^(model name|Hardware)[[:space:]]*:/ && !found { sub(/^ +/, "", $2); print $2; found=1 }' /proc/cpuinfo)
+        fi
+        printf 'processor=%s\n' "$processor"
+        printf 'threads=%s\n' "$(getconf _NPROCESSORS_ONLN 2>/dev/null || true)"
+        if [[ -r /proc/meminfo ]]; then
+            awk '/^MemTotal:/ { printf "memory=%.1f GiB\n", $2 / 1048576 }' /proc/meminfo
+        fi
+        if has lspci; then
+            graphics=$(lspci -mm 2>/dev/null |
+                awk -F'"' '$2 ~ /^(VGA compatible controller|3D controller|Display controller)$/ {
+                    if (shown++) printf " · "; printf "%s %s", $4, $6
+                }' || true)
+            printf 'graphics=%s\n' "$graphics"
+        fi
+        if [[ -r /sys/devices/virtual/dmi/id/product_name ]]; then
+            printf 'model=%s\n' "$(cat /sys/devices/virtual/dmi/id/product_name)"
+        elif [[ -r /proc/device-tree/model ]]; then
+            printf 'model=%s\n' "$(tr -d '\000' < /proc/device-tree/model)"
+        fi
+        ;;
+    profile-photo-set)
+        source="${2:?Missing image path}"
+        destination="${3:?Missing profile photo path}"
+        [[ -f "$source" && -r "$source" ]] || die "The selected photo could not be read."
+        mkdir -p -- "$(dirname -- "$destination")"
+        temporary=$(mktemp -- "$destination.XXXXXX")
+        trap 'rm -f -- "$temporary"' EXIT
+        cp -- "$source" "$temporary"
+        mv -fT -- "$temporary" "$destination"
+        ;;
+    profile-photo-remove)
+        rm -f -- "${2:?Missing profile photo path}"
+        ;;
     brightness)
         [[ "${2:-}" =~ ^[0-9]{1,3}$ ]] && (( $2 >= 1 && $2 <= 100 )) || die "Invalid brightness level."
         brightnessctl --class=backlight --min-value=1 set "$2%"
