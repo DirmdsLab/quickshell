@@ -2,8 +2,7 @@
 
 This configuration targets **Quickshell 0.3.2** on Hyprland/Wayland. It includes
 Material You Light and Dark palettes. Choose one in **Settings → Appearance**.
-The selected theme, edge hover and notification preferences are saved in
-Quickshell's state directory. The blue accent is shared by the two palettes.
+The blue accent is shared by the two palettes.
 
 ## Install
 
@@ -15,6 +14,13 @@ configuration outside the default directory, use:
 ```sh
 qs -p /path/to/quickshell-source
 ```
+
+Shell preferences are saved in `config-user.json` beside `shell.qml`. If the
+file is missing, the shell creates it on startup using preferences from the old
+Quickshell state file when available. Updates can be extracted over the same
+source directory without replacing `config-user.json`. The folder must be
+writable by the account running Quickshell. Restart the shell after editing
+the file by hand.
 
 The existing Launcher, Clipboard and boot menu entry points continue to use the
 same commands. Keep the executable permissions on the scripts in `scripts/`.
@@ -67,6 +73,7 @@ In **Settings → Appearance → Compiz animation**, set **Elasticity** from
 0% to 100%. At 100%, panels use the full Magic Lamp shape. Lower values blend
 in more of the smooth edge slide. At 0%, or when Compiz is off, panels and
 notification toasts use an edge slide with a small overshoot and settle.
+Slide panels keep their screen-facing border attached through the overshoot.
 The toggle preserves the chosen elasticity. Workspace Overview and its
 window picker use their own full Magic Lamp animations.
 

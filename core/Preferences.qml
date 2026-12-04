@@ -27,6 +27,11 @@ Item {
     property int profilePhotoRevision: 0
     property string profilePhotoError: ""
     property string mediaArtwork: ""
+    property var storedConfig: ({})
+    property bool writableConfig: false
+    property bool savingConfig: false
+    property bool savePending: false
+    readonly property string configPath: Quickshell.shellPath("config-user.json")
     readonly property bool profilePhotoBusy: photoOperation.running
     readonly property string profilePhotoPath: Quickshell.statePath("profile-photo")
     readonly property url profilePhotoUrl: Qt.resolvedUrl(profilePhotoPath)
@@ -34,7 +39,22 @@ Item {
 
     function apply(key, value) {
         root[key] = value
-        file.setText(JSON.stringify({
+        queueSave()
+    }
+
+    function queueSave() {
+        if (!writableConfig)
+            return
+        savePending = true
+        Qt.callLater(root.writeConfig)
+    }
+
+    function writeConfig() {
+        if (savingConfig || !savePending)
+            return
+
+        savePending = false
+        const next = Object.assign({}, storedConfig, {
             mode: mode,
             edgeHover: edgeHover,
             compizEnabled: compizEnabled,
@@ -49,7 +69,18 @@ Item {
             mutedApps: mutedApps,
             hasProfilePhoto: hasProfilePhoto,
             mediaArtwork: mediaArtwork
-        }, null, 2) + "\n")
+        })
+        const serialized = JSON.stringify(next, null, 2) + "\n"
+        if (file.text() === serialized)
+            return
+
+        savingConfig = true
+        file.setText(serialized)
+    }
+
+    function reportConfigError(message) {
+        saveError = message
+        console.warn(saveError)
     }
 
     function setWorkspaceOpacity(value) {
@@ -117,24 +148,43 @@ Item {
 
     FileView {
         id: file
-        path: Quickshell.statePath("preferences.json")
+        property int readError: FileViewError.Unknown
+        path: root.configPath
         printErrors: false
         atomicWrites: true
         blockLoading: true
 
-        onSaved: root.saveError = ""
+        onLoaded: { readError = FileViewError.Success }
+        onLoadFailed: error => { readError = error }
+        onSaved: {
+            root.savingConfig = false
+            root.saveError = ""
+            Qt.callLater(root.writeConfig)
+        }
         onSaveFailed: error => {
-            root.saveError = "Preferences could not be saved: " + error
-            console.warn(root.saveError)
+            root.savingConfig = false
+            root.reportConfigError("Could not save config-user.json: " + FileViewError.toString(error))
+            Qt.callLater(root.writeConfig)
         }
     }
 
-    Component.onCompleted: {
-        const text = file.text()
-        if (!text)
-            return
+    FileView {
+        id: legacyFile
+        property int readError: FileViewError.Unknown
+        path: Quickshell.statePath("preferences.json")
+        printErrors: false
+        preload: false
+        blockLoading: true
+        onLoaded: { readError = FileViewError.Success }
+        onLoadFailed: error => { readError = error }
+    }
+
+    function loadConfig(text, name) {
         try {
             const saved = JSON.parse(text)
+            if (!saved || typeof saved !== "object" || Array.isArray(saved))
+                throw new Error("Expected a JSON object.")
+            storedConfig = saved
             mode = saved.mode === "light" ? "light" : "dark"
             if (typeof saved.edgeHover === "boolean")
                 edgeHover = saved.edgeHover
@@ -159,9 +209,29 @@ Item {
                 screenTimeout = saved.screenTimeout
             if (Array.isArray(saved.mutedApps))
                 mutedApps = saved.mutedApps.filter(app => typeof app === "string")
+            return true
         } catch (error) {
-            root.saveError = "Preferences could not be read: " + error
-            console.warn(root.saveError)
+            reportConfigError("Could not read " + name + ": " + error)
+            return false
+        }
+    }
+
+    Component.onCompleted: {
+        const text = file.text()
+        if (file.readError === FileViewError.Success) {
+            writableConfig = loadConfig(text, "config-user.json")
+        } else if (file.readError === FileViewError.FileNotFound) {
+            const previous = legacyFile.text()
+            if (legacyFile.readError === FileViewError.Success) {
+                writableConfig = loadConfig(previous, "preferences.json")
+            } else if (legacyFile.readError === FileViewError.FileNotFound) {
+                writableConfig = true
+            } else {
+                reportConfigError("Could not read preferences.json: " + FileViewError.toString(legacyFile.readError))
+            }
+            queueSave()
+        } else {
+            reportConfigError("Could not read config-user.json: " + FileViewError.toString(file.readError))
         }
     }
 }

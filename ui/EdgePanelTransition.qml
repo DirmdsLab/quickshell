@@ -9,6 +9,7 @@ Item {
     property bool fromBottom: false
     property bool pinToCorner: false
     property bool attachToLeft: false
+    property bool keepSlideAttached: true
     property real originX: panelWidth / 2
     property real leftBleed: 0
     property real rightBleed: 0
@@ -39,6 +40,7 @@ Item {
         anchors.fill: parent
         progress: root.progress
         elasticity: Preferences.panelElasticity
+        keepSlideAttached: root.keepSlideAttached
         fromBottom: root.fromBottom
         pinToCorner: root.pinToCorner
         cornerAnchor: Qt.point(root.leftBleed + (root.attachToLeft ? 0 : root.panelWidth),

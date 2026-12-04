@@ -103,6 +103,7 @@ PanelWindow {
         EdgePanelTransition {
             id: stackMotion
             open: root.count > 0
+            keepSlideAttached: false
             onProgressChanged: root.releaseExitSnapshot()
 
             Rectangle {

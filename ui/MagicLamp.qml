@@ -7,6 +7,7 @@ Item {
     required property real progress
     required property rect mouth
     property real elasticity: 1
+    property bool keepSlideAttached: false
     property bool fromBottom: false
     property bool pinToCorner: false
     property point cornerAnchor: Qt.point(0, 0)
@@ -19,7 +20,8 @@ Item {
         return Qt.rect(x, y, Math.max(1, Math.min(width - x, mouth.width)),
             Math.max(1, Math.min(height - y, mouth.height)))
     }
-    readonly property bool useMesh: deforming && elasticity > 0 && GraphicsInfo.api !== GraphicsInfo.Software
+    readonly property bool useMesh: deforming && (elasticity > 0 || keepSlideAttached)
+        && GraphicsInfo.api !== GraphicsInfo.Software
         && warp.status !== ShaderEffect.Error
     readonly property bool useScale: deforming && elasticity > 0 && !useMesh
     readonly property real fallbackProgress: progress * progress * (3 - 2 * progress)
@@ -33,6 +35,10 @@ Item {
         const rebound = Math.min(18, height * 0.065) * 6.75 * progress * progress * remaining
         return direction * (travel - rebound)
     }
+    readonly property real outwardSlide: fromBottom ? -slideOffset : slideOffset
+    readonly property bool holdSlideEdge: keepSlideAttached && elasticity < 1 && outwardSlide > 0
+    readonly property real slideStretch: holdSlideEdge && !useMesh
+        ? (1 - elasticity) * outwardSlide / Math.max(1, fromBottom ? cornerAnchor.y : height - cornerAnchor.y) : 0
 
     visible: keepVisible || progress > 0
     opacity: Math.min(1, progress / 0.115)
@@ -45,7 +51,9 @@ Item {
         height: root.height
         x: root.useScale && !root.pinToCorner
             ? root.bounds.x * (1 - root.fallbackProgress) * root.elasticity : 0
-        y: root.useMesh ? 0 : root.slideOffset * (1 - root.elasticity)
+        y: root.useMesh ? 0 : (root.holdSlideEdge
+                ? (root.pinToCorner ? 0 : -root.cornerAnchor.y * root.slideStretch)
+                : root.slideOffset * (1 - root.elasticity))
             + (root.useScale && !root.pinToCorner
                 ? root.bounds.y * (1 - root.fallbackProgress) * root.elasticity : 0)
 
@@ -55,9 +63,10 @@ Item {
             xScale: root.useScale ? root.fallbackProgress
                 + (1 - root.fallbackProgress) * (1 - root.elasticity
                     + root.elasticity * root.bounds.width / Math.max(1, root.width)) : 1
-            yScale: root.useScale ? root.fallbackProgress
+            yScale: (root.useScale ? root.fallbackProgress
                 + (1 - root.fallbackProgress) * (1 - root.elasticity
-                    + root.elasticity * root.bounds.height / Math.max(1, root.height)) : 1
+                    + root.elasticity * root.bounds.height / Math.max(1, root.height)) : 1)
+                + root.slideStretch
         }
     }
 
@@ -83,6 +92,7 @@ Item {
         property real cornerPinned: root.pinToCorner ? 1 : 0
         property real elasticity: root.elasticity
         property real slideOffset: root.slideOffset
+        property real holdSlideEdge: root.holdSlideEdge ? 1 : 0
         property vector2d cornerPosition: Qt.vector2d(root.cornerAnchor.x, root.cornerAnchor.y)
         property vector2d panelSize: Qt.vector2d(root.width, root.height)
         property vector4d mouthBounds: Qt.vector4d(root.bounds.x, root.bounds.y, root.bounds.width, root.bounds.height)

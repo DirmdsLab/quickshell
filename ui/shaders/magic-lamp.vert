@@ -15,6 +15,7 @@ layout(std140, binding = 0) uniform LampParameters {
     vec2 cornerPosition;
     float elasticity;
     float slideOffset;
+    float holdSlideEdge;
 } lamp;
 
 void main() {
@@ -47,7 +48,14 @@ void main() {
         y = lamp.cornerPosition.y + offset.y * heightScale * flex;
     }
 
-    vec2 slide = qt_Vertex.xy + vec2(0.0, lamp.slideOffset);
+    float slideTravel = lamp.slideOffset;
+    if (lamp.holdSlideEdge > 0.5) {
+        // During the rebound, keep the screen edge fixed and ease into the moving body.
+        float distanceFromEdge = (qt_Vertex.y - lamp.cornerPosition.y)
+            * mix(1.0, -1.0, lamp.bottomOrigin);
+        slideTravel *= smoothstep(0.0, min(28.0, size.y * 0.25), distanceFromEdge);
+    }
+    vec2 slide = qt_Vertex.xy + vec2(0.0, slideTravel);
     vec2 position = mix(slide, vec2(x, y), lamp.elasticity);
     qt_TexCoord0 = uv;
     gl_Position = lamp.qt_Matrix * vec4(position, qt_Vertex.z, qt_Vertex.w);
