@@ -317,8 +317,8 @@ PanelWindow {
         Region {
             x: Math.round(trayEdge.x)
             y: Math.round(trayEdge.y)
-            width: root.edgesEnabled ? Math.round(trayEdge.width) : 0
-            height: trayEdge.height
+            width: root.edgesEnabled ? trayEdge.width : 0
+            height: Math.round(trayEdge.height)
         }
         Region {
             x: Math.round(navbarEdge.x)
@@ -369,6 +369,7 @@ PanelWindow {
             width: tray.open ? Math.round(tray.width) : 0
             height: tray.open ? Math.round(tray.height) : 0
             topRightRadius: tray.cornerRadius
+            bottomRightRadius: tray.cornerRadius
         }
         Region {
             x: Math.round(navbar.x)
@@ -390,8 +391,8 @@ PanelWindow {
             y: Math.round(edgeLevels.y)
             width: edgeLevels.open ? Math.round(edgeLevels.width) : 0
             height: edgeLevels.open ? Math.round(edgeLevels.height) : 0
-            topLeftRadius: 24
-            bottomLeftRadius: 24
+            topLeftRadius: edgeLevels.cornerRadius
+            bottomLeftRadius: edgeLevels.cornerRadius
         }
         Region {
             width: workspaces.visible ? root.width : 0
@@ -462,7 +463,6 @@ PanelWindow {
 
     TrayPanel {
         id: tray
-        originX: trayEdge.x + trayEdge.width / 2 - tray.x
         onOpenChanged: if (!open) root.menuClosed("tray")
         onWindowRequested: (workspace, address) => workspaces.switchTo(workspace, address)
     }
@@ -550,10 +550,10 @@ PanelWindow {
 
     EdgeTrigger {
         id: trayEdge
-        anchors.bottom: parent.bottom
         anchors.left: parent.left
-        width: Math.min(152, parent.width / 4)
-        height: 4
+        anchors.verticalCenter: parent.verticalCenter
+        width: levelsEdge.width
+        height: levelsEdge.height
         available: root.edgesEnabled
         onEntered: root.openMenu("tray", true)
     }

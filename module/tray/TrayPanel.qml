@@ -9,24 +9,18 @@ import Quickshell.Services.SystemTray
 import "../../core"
 import "../../ui"
 
-PanelCard {
+SidePanel {
     id: root
 
     signal windowRequested(string workspace, string address)
     property SystemTrayItem menuApp: null
     readonly property bool showingMenu: !!menuApp && menuApp.hasMenu
-    readonly property int columns: Math.max(1, Math.floor((width - 28) / 48))
     readonly property int bodyHeight: showingMenu ? menuView.bodyHeight
-        : Math.max(1, Math.min(3, Math.ceil(appList.count / columns))) * 48
+        : Math.max(1, Math.min(5, appList.count)) * 48
 
-    anchors.left: parent.left
-    anchors.bottom: parent.bottom
-    attachToLeft: true
-    attachToBottom: true
-    outlineFrame: false
-    width: Math.max(1, Math.min(parent.width - 20,
-        showingMenu ? 354 : 28 + 48 * Math.max(4, Math.min(appList.count, 7))))
-    height: Math.max(1, Math.min(parent.height - 12, 76 + bodyHeight))
+    leftSide: true
+    width: Math.max(1, Math.min(parent.width - 20, showingMenu ? 354 : 70))
+    height: Math.max(1, Math.min(parent.height - 24, (showingMenu ? 76 : 18) + bodyHeight))
 
     onOpenChanged: {
         if (open) {
@@ -122,14 +116,14 @@ PanelCard {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 14
+        anchors.margins: root.showingMenu ? 14 : 9
         spacing: 8
 
         RowLayout {
             Layout.fillWidth: true
+            visible: root.showingMenu
 
             MaterialIconButton {
-                visible: root.showingMenu
                 glyph: "back"
                 label: "Back"
                 onClicked: menuView.back()
@@ -138,7 +132,7 @@ PanelCard {
             PanelLabel {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                text: root.showingMenu ? menuView.heading : "System tray"
+                text: menuView.heading
                 font.pixelSize: 23
                 font.weight: Font.Medium
                 elide: Text.ElideRight
@@ -158,10 +152,11 @@ PanelCard {
             text: "No tray apps."
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
+            wrapMode: Text.Wrap
             muted: true
         }
 
-        GridView {
+        ListView {
             id: appList
 
             Layout.fillWidth: true
@@ -169,8 +164,6 @@ PanelCard {
             Layout.minimumHeight: 0
             visible: !root.showingMenu && count > 0
             clip: true
-            cellWidth: width / root.columns
-            cellHeight: 48
             boundsBehavior: Flickable.StopAtBounds
             model: SystemTray.items
             keyNavigationEnabled: false
@@ -186,8 +179,8 @@ PanelCard {
                 readonly property string packagedIcon: root.desktopIcon(desktop)
                 readonly property string originalIcon: root.iconSource(modelData.icon)
                 property string failedPackagedIcon: ""
-                width: appList.cellWidth
-                height: appList.cellHeight
+                width: appList.width
+                height: 48
                 activeFocusOnTab: true
 
                 Keys.onReturnPressed: root.activateApp(modelData, desktop)
@@ -235,6 +228,7 @@ PanelCard {
                     id: iconPointer
                     anchors.fill: parent
                     hoverEnabled: true
+                    scrollGestureEnabled: false
                     cursorShape: Qt.PointingHandCursor
                     acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
 

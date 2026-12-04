@@ -54,7 +54,7 @@ top-left edge.
 | Dashboard | Top-center 200 logical pixels |
 | Volume and brightness | Right-center 172 logical pixels |
 | Quick Settings | Bottom-right 152 logical pixels |
-| System tray | Bottom-left 152 logical pixels |
+| System tray | Left-center 172 logical pixels |
 | Launcher | Left 110 logical pixels of the bottom-center target |
 | Clipboard | Right 110 logical pixels of the bottom-center target |
 
@@ -210,9 +210,10 @@ When stacked banners expire or are hidden, the remaining cards settle into
 place.
 
 The right-center panel shows two vertical sliders for output volume and
-brightness. It uses the same PipeWire and `brightnessctl` integration as
-Quick Settings. Screen brightness is available when a controllable backlight
-is present.
+brightness. Use the mouse wheel over the volume slider to raise or lower
+the output volume. The panel uses the same PipeWire and `brightnessctl`
+integration as Quick Settings. Screen brightness is available when a
+controllable backlight is present.
 
 The top-right Navbar uses SVG icons for its shortcuts. Select the speaker to
 slide open or close the output and per-app mixer. The mixer groups existing PipeWire
@@ -224,8 +225,10 @@ interfaces while Navbar is open. Click either reading to switch between
 **Mbps** and **MB/s**, or choose the unit in **Settings → Network & internet →
 Navbar speed unit**. The unit is saved in `config-user.json`.
 
-The bottom-left Tray shows registered StatusNotifier items using their desktop
-application icons when available. Left-click focuses the matching Hyprland
+The left-center Tray uses the same side-panel frame and transition as the
+right-center controls. Its vertical list shows registered StatusNotifier
+items using their desktop application icons when available. The bottom-left
+edge is empty. Left-click focuses the matching Hyprland
 window or requests the app's primary action when it has no matching window.
 Menu-only apps and Sunshine open their menu when no window matches.
 Middle-click and scrolling are forwarded to the app. Right-click shows the

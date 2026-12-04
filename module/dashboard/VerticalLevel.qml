@@ -12,6 +12,7 @@ ColumnLayout {
     required property string glyph
     required property real level
     required property bool available
+    property bool wheelEnabled: false
     readonly property bool pressed: slider.pressed
     signal adjusted(real level)
 
@@ -28,6 +29,7 @@ ColumnLayout {
         stepSize: 1
         padding: 2
         enabled: root.available
+        wheelEnabled: root.wheelEnabled
         Accessible.name: root.label
         onMoved: root.adjusted(value)
 
