@@ -113,8 +113,17 @@ Notifications on that monitor appear below the panel while it is visible.
   `.mp3` are removed from automatic and manual searches. The download arrow
   saves the selected lyrics locally. Playing another file with the same title
   reuses that copy, including after a shell restart. Manual search still lets
-  you pick and save a different version. Downloaded lyrics live under
-  `$XDG_CACHE_HOME/quickshell/by-shell/<shell-id>/lyrics/` (normally in `~/.cache`).
+  you pick and save a different version. New downloads live in
+  `$XDG_CACHE_HOME/lyrics-cache/` (normally `~/.cache/lyrics-cache/`). The shell
+  can still read lyrics downloaded into the previous per-shell cache.
+
+  While the selected source is Firefox or a supported Firefox derivative,
+  the Media and Lyrics views refresh playback data through the session bus
+  with `busctl`. If the browser hasn't published fresh timing, a local clock
+  follows playback and resynchronizes when the next usable position arrives.
+  A matching LRCLIB track can supply an approximate duration in Lyrics while
+  the browser's duration is unavailable. Ambiguous results can be picked
+  manually.
 
   The Lyrics window uses the same spectrum artwork setting. It centers the
   original proportions in a square, preserves GIF transparency, and rounds
@@ -126,7 +135,7 @@ Notifications on that monitor appear below the panel while it is visible.
   The audio visualizer sits below the playback controls along the bottom edge.
   Open **Settings → Lyrics** or click the gear in the Lyrics window to adjust
   the delay (−10,000 to +10,000 ms), text style, text size (12–36 px),
-  auto-follow, and visualizer. Positive delay shows lines later and negative
+  auto-follow, and visualizer height (16–96 px, default 42 px). Positive delay shows lines later and negative
   delay shows them earlier. The **Reset** button restores those settings.
   Preferences are saved in `config-user.json`.
 - **Performance** shows CPU and GPU usage and temperature, VRAM usage and

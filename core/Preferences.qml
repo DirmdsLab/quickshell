@@ -34,7 +34,7 @@ Item {
     property string spectrumArtworkMode: "source"
     property string spectrumArtwork: ""
     readonly property var lyricsDefaults: Object.freeze({ lyricsDelayMs: 0, lyricsStyle: "highlight",
-        lyricsTextSize: 17, lyricsAutoFollow: true, lyricsVisualizer: true })
+        lyricsTextSize: 17, lyricsAutoFollow: true, lyricsVisualizer: true, lyricsVisualizerHeight: 42 })
     readonly property var lyricsStyles: ["highlight", "spotlight", "plain"]
     readonly property int lyricsDelayLimitMs: 10000
     readonly property int lyricsMinimumTextSize: 12
@@ -44,6 +44,9 @@ Item {
     property int lyricsTextSize: lyricsDefaults.lyricsTextSize
     property bool lyricsAutoFollow: lyricsDefaults.lyricsAutoFollow
     property bool lyricsVisualizer: lyricsDefaults.lyricsVisualizer
+    readonly property int lyricsMinimumVisualizerHeight: 16
+    readonly property int lyricsMaximumVisualizerHeight: 96
+    property int lyricsVisualizerHeight: lyricsDefaults.lyricsVisualizerHeight
     property var storedConfig: ({})
     property bool writableConfig: false
     property bool savingConfig: false
@@ -95,7 +98,8 @@ Item {
             lyricsStyle: lyricsStyle,
             lyricsTextSize: lyricsTextSize,
             lyricsAutoFollow: lyricsAutoFollow,
-            lyricsVisualizer: lyricsVisualizer
+            lyricsVisualizer: lyricsVisualizer,
+            lyricsVisualizerHeight: lyricsVisualizerHeight
         })
         const serialized = JSON.stringify(next, null, 2) + "\n"
         if (file.text() === serialized)
@@ -296,6 +300,10 @@ Item {
                 lyricsAutoFollow = saved.lyricsAutoFollow
             if (typeof saved.lyricsVisualizer === "boolean")
                 lyricsVisualizer = saved.lyricsVisualizer
+            if (Number.isFinite(saved.lyricsVisualizerHeight)) {
+                lyricsVisualizerHeight = Math.max(lyricsMinimumVisualizerHeight,
+                    Math.min(lyricsMaximumVisualizerHeight, Math.round(saved.lyricsVisualizerHeight)))
+            }
             if (timeoutOptions.includes(saved.screenTimeout))
                 screenTimeout = saved.screenTimeout
             networkSpeedUnit = saved.networkSpeedUnit === "MB/s" ? "MB/s" : "Mbps"

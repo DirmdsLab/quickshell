@@ -20,6 +20,7 @@ GridLayout {
     signal lyricsRequested(string selectedSource, string currentSource)
     property bool lyricsView: false
     property real maximumPreviewSize: 360
+    property real lyricsDuration: 0
     property bool sourcesOpen: false
     property string autoSourceId: ""
     property var previousPlaying: []
@@ -57,9 +58,15 @@ GridLayout {
     readonly property string sourceLabel: !player ? "Choose source" : sourceId
         ? (sources.find(entry => entry.busName === sourceId)?.label || playerName(player))
         : "Automatic · " + playerName(player)
-    readonly property real duration: player?.lengthSupported && Number.isFinite(player.length)
+    readonly property bool firefox: !!player && /firefox|librewolf|waterfox|floorp|org\.mozilla/.test(
+        [player.dbusName, player.desktopEntry, player.identity].join(" ").toLowerCase())
+    readonly property real nativeDuration: player?.lengthSupported && Number.isFinite(player.length)
         ? Math.max(0, player.length) : 0
-    readonly property bool canScrub: duration > 0 && !!player?.canSeek && !!player?.positionSupported
+    readonly property real reportedDuration: firefox ? firefoxClock.confirmedDuration : nativeDuration
+    readonly property real duration: firefox ? firefoxClock.duration : nativeDuration
+    readonly property bool positionAvailable: firefox ? firefoxClock.hasPosition : !!player?.positionSupported
+    readonly property bool canScrub: reportedDuration > 0 && !!player?.canSeek && !!player?.positionSupported
+        && positionAvailable
     readonly property bool canPlayOrPause: !!player && (player.isPlaying ? player.canPause : player.canPlay)
     property real elapsed: 0
     property real pendingSeek: -1
@@ -90,7 +97,7 @@ GridLayout {
     }
 
     function updatePosition() {
-        elapsed = player?.positionSupported && Number.isFinite(player.position)
+        elapsed = firefox ? Math.max(0, firefoxClock.position()) : player?.positionSupported && Number.isFinite(player.position)
             ? Math.max(0, player.position) : 0
     }
 
@@ -130,6 +137,8 @@ GridLayout {
             && player.dbusName === seekSource && player.uniqueId === seekTrack) {
             const position = Math.max(0, Math.min(duration, pendingSeek))
             player.position = position
+            if (firefox)
+                firefoxClock.syncSeek(position)
             elapsed = position
         }
         cancelSeek()
@@ -165,12 +174,18 @@ GridLayout {
             root.cancelSeek()
             root.updatePosition()
         }
-        function onPositionChanged() { root.updatePosition() }
+        function onPositionChanged() {
+            if (root.firefox)
+                Qt.callLater(firefoxClock.probe)
+            root.updatePosition()
+        }
         function onPlaybackStateChanged() { root.updatePosition() }
     }
 
     onActiveChanged: {
-        if (!active) {
+        if (active) {
+            updatePosition()
+        } else {
             sourcesOpen = false
             cancelSeek()
             resetSpectrum()
@@ -180,6 +195,15 @@ GridLayout {
     function resetSpectrum() {
         bands = []
         spectrumFrames.stop()
+    }
+
+    FirefoxTimeline {
+        id: firefoxClock
+        active: root.active && root.firefox
+        player: root.firefox ? root.player : null
+        nativeDuration: root.firefox ? root.nativeDuration : 0
+        lyricsDuration: root.lyricsDuration
+        onBasePositionChanged: if (root.firefox) Qt.callLater(root.updatePosition)
     }
 
     Timer {
@@ -452,14 +476,14 @@ GridLayout {
 
             Text {
                 Layout.fillWidth: true
-                text: root.player && root.player.positionSupported
+                text: root.positionAvailable
                     ? root.timeLabel(root.duration > 0 ? seek.value : root.elapsed) : "—"
                 color: Theme.surfaceVariantText
                 font.pixelSize: 11
             }
 
             Text {
-                text: root.duration > 0 ? root.timeLabel(root.duration) : "—"
+                text: root.duration > 0 ? (root.reportedDuration > 0 ? "" : "≈") + root.timeLabel(root.duration) : "—"
                 color: Theme.surfaceVariantText
                 font.pixelSize: 11
             }

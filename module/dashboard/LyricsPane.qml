@@ -12,6 +12,8 @@ ColumnLayout {
 
     required property bool active
     required property var player
+    required property bool firefox
+    required property bool positionAvailable
     required property real positionSeconds
     required property real duration
     required property var requestState
@@ -22,19 +24,23 @@ ColumnLayout {
     property var savedRecord: null
     property bool picking: false
     property bool resumeLookup: false
+    property bool awaitingTimingMatch: false
     property bool autoScroll: Preferences.lyricsAutoFollow
     property string message: ""
     property string lastTrack: ""
 
-    readonly property var details: Lyrics.trackDetails(player?.trackTitle, player?.trackArtist)
+    readonly property var details: Lyrics.trackDetails(player?.trackTitle, player?.trackArtist, firefox)
     readonly property string lookupKey: Lyrics.lookupKey(details, player?.trackAlbum)
     readonly property string cacheKey: Lyrics.titleKey(details.title || selectedRecord?.trackName || selectedRecord?.name)
     readonly property bool alreadySaved: !!selectedRecord && !!savedRecord && selectedRecord.id === savedRecord.id
         && selectedRecord.syncedLyrics === savedRecord.syncedLyrics && selectedRecord.plainLyrics === savedRecord.plainLyrics
     readonly property string trackSignature: JSON.stringify([player?.dbusName, player?.uniqueId, lookupKey])
     readonly property var lyrics: Lyrics.parse(selectedRecord)
+    readonly property real referenceDuration: selectedRecord && lastTrack === trackSignature
+        && Lyrics.titleKey(selectedRecord.trackName || selectedRecord.name) === Lyrics.titleKey(details.title)
+        && Number.isFinite(Number(selectedRecord.duration)) ? Math.max(0, Number(selectedRecord.duration)) : 0
     readonly property string style: Preferences.lyricsStyle
-    readonly property int highlightedLine: lyrics.timed && player?.positionSupported
+    readonly property int highlightedLine: lyrics.timed && positionAvailable
         ? Lyrics.lineAt(lyrics.lines, positionSeconds - Preferences.lyricsDelayMs / 1000) : -1
 
     spacing: 9
@@ -56,11 +62,12 @@ ColumnLayout {
         cancelRequest()
         lookup.stop()
         resumeLookup = false
+        awaitingTimingMatch = false
         results = []
         selectedRecord = null
         picking = false
         autoScroll = Preferences.lyricsAutoFollow
-        query.text = [details.artist, details.title].filter(Boolean).join(" ")
+        query.text = firefox ? details.title : [details.artist, details.title].filter(Boolean).join(" ")
         if (!details.title) {
             message = "Play a track or search for lyrics."
             return
@@ -76,6 +83,7 @@ ColumnLayout {
     }
 
     function select(record, remember) {
+        awaitingTimingMatch = false
         selectedRecord = record
         picking = false
         autoScroll = Preferences.lyricsAutoFollow
@@ -97,6 +105,11 @@ ColumnLayout {
             lyricsList.positionViewAtBeginning()
     }
 
+    function findAutomaticMatch() {
+        return firefox ? Lyrics.browserMatch(results, details, player?.trackAlbum, duration)
+            : Lyrics.bestMatch(results, details, player?.trackAlbum, duration)
+    }
+
     function search(automatic) {
         const terms = Lyrics.stripMediaExtension(query.text)
         if (!active || !terms)
@@ -105,6 +118,7 @@ ColumnLayout {
         lookup.stop()
         cancelRequest()
         resumeLookup = false
+        awaitingTimingMatch = false
         picking = !automatic
         const now = Date.now()
         if (now < requestState.nextRequestTime) {
@@ -115,13 +129,14 @@ ColumnLayout {
         results = []
         message = "Searching LRCLIB…"
         const xhr = new XMLHttpRequest()
+        const searchedTrack = trackSignature
         request = xhr
         xhr.onreadystatechange = function() {
             if (xhr.readyState !== XMLHttpRequest.DONE || root.request !== xhr)
                 return
             root.request = null
             timeout.stop()
-            if (!root.active)
+            if (!root.active || searchedTrack !== root.trackSignature)
                 return
             const status = xhr.status
             if (status === 429 || status === 503) {
@@ -155,18 +170,19 @@ ColumnLayout {
                 root.message = "No matches. Try a different title or artist."
                 return
             }
-            const match = automatic ? Lyrics.bestMatch(root.results, root.details, root.player?.trackAlbum, root.duration) : null
+            const match = automatic ? root.findAutomaticMatch() : null
             if (match) {
                 root.select(match, true)
             } else {
                 root.picking = true
+                root.awaitingTimingMatch = automatic && root.firefox
                 root.message = ""
             }
         }
 
         try {
             xhr.open("GET", "https://lrclib.net/api/search?q=" + encodeURIComponent(terms.slice(0, 240)))
-            xhr.setRequestHeader("Lrclib-Client", "UwU Shell v33 (Quickshell 0.3.2; https://quickshell.org/)")
+            xhr.setRequestHeader("Lrclib-Client", "UwU Shell v34 (Quickshell 0.3.2; https://quickshell.org/)")
             xhr.setRequestHeader("Accept", "application/json")
             timeout.restart()
             xhr.send()
@@ -182,6 +198,13 @@ ColumnLayout {
     }
 
     onTrackSignatureChanged: Qt.callLater(root.prepareTrack)
+    onDurationChanged: {
+        if (active && awaitingTimingMatch && lastTrack === trackSignature && duration > 0) {
+            const match = findAutomaticMatch()
+            if (match)
+                select(match, true)
+        }
+    }
     onCacheKeyChanged: savedRecord = cache?.read(cacheKey) ?? null
     onHighlightedLineChanged: if (autoScroll && !picking) Qt.callLater(root.centerCurrentLine)
     onVisibleChanged: if (visible && autoScroll) Qt.callLater(root.centerCurrentLine)
@@ -258,6 +281,7 @@ ColumnLayout {
             placeholderText: "Search title or artist"
             onTextEdited: {
                 lookup.stop()
+                root.awaitingTimingMatch = false
                 if (root.request) {
                     root.cancelRequest()
                     root.message = ""
@@ -320,7 +344,7 @@ ColumnLayout {
         Item { Layout.fillWidth: true }
 
         ActionButton {
-            visible: !root.picking && root.lyrics.timed && !!root.player?.positionSupported
+            visible: !root.picking && root.lyrics.timed && root.positionAvailable
             text: "Follow"
             flat: true
             selected: root.autoScroll

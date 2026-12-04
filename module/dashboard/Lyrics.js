@@ -8,13 +8,15 @@ function titleKey(title) {
     return stripMediaExtension(title).normalize("NFKC").replace(/\s+/g, " ").toLowerCase()
 }
 
-function trackDetails(title, artist) {
+function trackDetails(title, artist, browser) {
     let track = stripMediaExtension(title)
         .replace(/\s*[\[(](?:(?:official\s+)?(?:music\s+video|lyric[s]?\s+video|video|audio)|lyrics)[\])]/gi, "")
     track = stripMediaExtension(track)
     let performer = String(artist || "").trim()
+    if (browser)
+        performer = performer.replace(/\s+-\s+Topic$/i, "").trim()
     const separator = track.indexOf(" - ")
-    if (!performer && separator > 0) {
+    if ((!performer || browser) && separator > 0) {
         performer = track.slice(0, separator).trim()
         track = track.slice(separator + 3).trim()
     }
@@ -57,6 +59,25 @@ function bestMatch(records, details, album, duration) {
         }
     }
     return chosen
+}
+
+function browserMatch(records, details, album, duration) {
+    const direct = bestMatch(records, details, album, duration)
+        || (details.artist ? bestMatch(records, details, album, 0) : null)
+    if (direct)
+        return direct
+
+    const exact = records.filter(record => titleKey(record.trackName || record.name) === titleKey(details.title))
+    const close = duration > 0 ? exact.filter(record => Number(record.duration) > 0
+        && Math.abs(duration - Number(record.duration)) <= 4) : []
+    const candidates = close.length ? close : exact
+    const artists = new Set(candidates.map(record => String(record.artistName || "").trim().toLowerCase()))
+    if (artists.size !== 1)
+        return null
+
+    // A YouTube channel can be different from the performer listed by LRCLIB.
+    return bestMatch(candidates, { title: details.title, artist: String(candidates[0].artistName || "").trim() }, album, 0)
+        || (candidates.length === 1 ? candidates[0] : null)
 }
 
 function parse(record) {

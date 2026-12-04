@@ -119,6 +119,7 @@ FloatingWindow {
                                 id: media
                                 width: mediaScroll.availableWidth
                                 lyricsView: true
+                                lyricsDuration: lyricsPane.referenceDuration
                                 maximumPreviewSize: Math.max(115, Math.min(360, mediaScroll.availableHeight - 198))
                                 active: root.visible && !root.minimized
                                 sourceId: root.sourceId
@@ -129,7 +130,7 @@ FloatingWindow {
                         Item {
                             id: visualizer
                             Layout.fillWidth: true
-                            Layout.preferredHeight: Preferences.lyricsVisualizer ? 42 : 13
+                            Layout.preferredHeight: Preferences.lyricsVisualizer ? Preferences.lyricsVisualizerHeight : 13
                             clip: true
                             readonly property real stride: width / 32
 
@@ -172,10 +173,13 @@ FloatingWindow {
                         currentIndex: root.showingPreferences ? 1 : 0
 
                         LyricsPane {
+                            id: lyricsPane
                             active: root.visible && !root.minimized
                             player: media.player
+                            firefox: media.firefox
+                            positionAvailable: media.positionAvailable
                             positionSeconds: media.elapsed
-                            duration: media.duration
+                            duration: media.reportedDuration
                             requestState: root
                             cache: lyricsCache
                         }

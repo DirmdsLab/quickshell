@@ -92,6 +92,27 @@ ColumnLayout {
 
     SettingRow {
         Layout.fillWidth: true
+        visible: Preferences.lyricsVisualizer
+        label: "Visualizer height (px)"
+        detail: "Maximum height of the bars along the bottom edge."
+
+        SpinBox {
+            implicitWidth: 115
+            Accessible.name: "Visualizer height in pixels"
+            from: Preferences.lyricsMinimumVisualizerHeight
+            to: Preferences.lyricsMaximumVisualizerHeight
+            value: Preferences.lyricsVisualizerHeight
+            editable: true
+            palette.base: Theme.surfaceHigh
+            palette.text: Theme.surfaceText
+            palette.button: Theme.surfaceHigh
+            palette.buttonText: Theme.surfaceText
+            onValueModified: Preferences.apply("lyricsVisualizerHeight", value)
+        }
+    }
+
+    SettingRow {
+        Layout.fillWidth: true
         label: "Lyrics defaults"
 
         ActionButton {

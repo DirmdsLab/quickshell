@@ -8,21 +8,30 @@ import "Lyrics.js" as Lyrics
 Scope {
     id: root
 
-    readonly property string directory: Quickshell.cachePath("lyrics")
+    readonly property string homeCache: {
+        const configured = Quickshell.env("XDG_CACHE_HOME") || ""
+        const home = Quickshell.env("HOME") || ""
+        return configured.startsWith("/") ? configured : home.startsWith("/") ? home + "/.cache" : Quickshell.cacheDir
+    }
+    readonly property string directory: homeCache.replace(/\/$/, "") + "/lyrics-cache"
     readonly property bool saving: pendingKey !== ""
     property int revision: 0
     property string pendingKey: ""
     property string pendingText: ""
     signal saveFailed(string key)
 
-    function pathFor(key) {
-        return directory + "/" + Qt.md5(key) + ".json"
+    function fileName(key) {
+        return Qt.md5(key) + ".json"
     }
 
     function read(key) {
         if (!key)
             return null
-        const path = pathFor(key)
+        const name = fileName(key)
+        return readPath(directory + "/" + name, key) || readPath(Quickshell.cachePath("lyrics/" + name), key)
+    }
+
+    function readPath(path, key) {
         if (reader.path === path)
             reader.reload()
         else
@@ -64,7 +73,7 @@ Scope {
                 root.finish(false)
                 return
             }
-            writer.path = root.pathFor(root.pendingKey)
+            writer.path = root.directory + "/" + root.fileName(root.pendingKey)
             writer.setText(root.pendingText)
         }
     }
