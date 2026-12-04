@@ -80,6 +80,34 @@ Slide panels keep their screen-facing border attached through the overshoot.
 The toggle preserves the chosen elasticity. Workspace Overview and its
 window picker use their own full Magic Lamp animations.
 
+## Script prompts
+
+`scripts/UwU-shell --dmenu` opens a prompt at the bottom center of the focused
+monitor using the same theme and transition as the Launcher and Clipboard.
+It waits for a response and prints the selected or typed line to stdout.
+The Bash helper uses the running Quickshell instance's built-in IPC and waits
+for a reply signal.
+
+```sh
+MENU="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/scripts/UwU-shell"
+
+# Free text, with an empty input list.
+ANSWER=$("$MENU" --dmenu --prompt "Type 'unlock' or 'justunlock'" </dev/null) || ANSWER=
+
+# One option per line, with custom responses disabled.
+ANSWER=$(printf '%s\n' unlock justunlock |
+    "$MENU" --dmenu --prompt "Select a tablet action" --no-custom)
+```
+
+Type to filter the options, use **↑/↓** to move, and press **Enter** or click
+a row to choose it. When custom responses are allowed, **Shift+Enter**
+submits the typed text directly. **Escape** cancels the prompt.
+The command exits with `0` on selection, `1` on cancellation, or `2` if the
+request fails. Only a successful selection writes to stdout. A second caller
+receives an error while a prompt is active. Use
+`UwU-shell -p /path/to/quickshell --dmenu` to select a different instance
+configuration explicitly.
+
 ## Dashboard, side controls, and System tray
 
 The top-center panel uses the curved edge frame and opening and closing

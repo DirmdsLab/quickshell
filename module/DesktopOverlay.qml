@@ -8,6 +8,7 @@ import "../core"
 import "../ui"
 import "launcher"
 import "clipboard"
+import "dmenu"
 import "quicksettings"
 import "navbar"
 import "workspaces"
@@ -24,6 +25,7 @@ PanelWindow {
     signal activated()
     signal settingsRequested(string page)
     signal lyricsRequested(string selectedSource, string currentSource)
+    signal dmenuFinished(bool accepted, string value)
 
     property string menu: ""
     property string pendingBottomMenu: ""
@@ -33,8 +35,9 @@ PanelWindow {
     property bool workspaceHoverArmed: true
     readonly property bool hasActiveInteraction: !!menu || !!pendingBottomMenu
     readonly property bool launcherAuthorizing: menu === "launcher" && launcher.bootNextAuthorizing
+    readonly property bool dmenuRequested: menu === "dmenu" || pendingBottomMenu === "dmenu"
     readonly property bool edgesEnabled: Preferences.edgeHover && !settingsOpen
-        && !workspaces.visible && !launcherAuthorizing
+        && !workspaces.visible && !launcherAuthorizing && !dmenuRequested
     readonly property bool modalLauncher: menu === "launcher" && launcher.modalInteraction
     readonly property int dashboardInset: dashboard.visible ? Math.ceil(dashboard.height + 4) : 0
     readonly property bool overMenu: {
@@ -63,13 +66,14 @@ PanelWindow {
         : (!hoverOpened || menu === "launcher" || menu === "clipboard" || menu === "workspaces") ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
     color: "transparent"
     visible: Preferences.edgeHover || !!menu || launcher.visible || clipboard.visible
-        || quicksettings.visible || navbar.visible || workspaces.visible || dashboard.visible || edgeLevels.visible
+        || dmenu.visible || quicksettings.visible || navbar.visible || workspaces.visible || dashboard.visible || edgeLevels.visible
         || tray.visible
 
     function itemFor(name) {
         switch (name) {
         case "launcher": return launcher
         case "clipboard": return clipboard
+        case "dmenu": return dmenu
         case "quicksettings": return quicksettings
         case "navbar": return navbar
         case "workspaces": return workspaces
@@ -81,7 +85,21 @@ PanelWindow {
     }
 
     function isBottomMenu(name) {
-        return name === "launcher" || name === "clipboard"
+        return name === "launcher" || name === "clipboard" || name === "dmenu"
+    }
+
+    function hasOtherBottomPanel(name) {
+        const incoming = itemFor(name)
+        return [launcher, clipboard, dmenu].some(panel => panel !== incoming
+            && (panel.open || panel.transitionProgress > 0))
+    }
+
+    function openDmenu(request) {
+        if (launcherAuthorizing || dmenuRequested)
+            return false
+        dmenu.prepare(request)
+        openMenu("dmenu", false)
+        return dmenuRequested
     }
 
     function clearBottomRequest() {
@@ -90,22 +108,25 @@ PanelWindow {
     }
 
     function finishBottomHandoff() {
-        if (!pendingBottomMenu || menu)
+        if (!pendingBottomMenu || isBottomMenu(menu))
             return
 
-        const outgoing = pendingBottomMenu === "launcher" ? clipboard : launcher
-        if (outgoing.open || outgoing.transitionProgress > 0)
+        if (hasOtherBottomPanel(pendingBottomMenu))
             return
 
         const name = pendingBottomMenu
         const viaHover = pendingBottomHover
+        if (settingsOpen && name === "dmenu") {
+            closeMenu(name)
+            return
+        }
         clearBottomRequest()
         if (!settingsOpen && (!viaHover || Preferences.edgeHover))
             openMenu(name, viaHover)
     }
 
     function openMenu(name, viaHover) {
-        if (launcherAuthorizing)
+        if (launcherAuthorizing || (dmenuRequested && name !== "dmenu"))
             return
 
         const bottomMenu = isBottomMenu(name)
@@ -121,19 +142,16 @@ PanelWindow {
             return
         }
 
-        if (bottomMenu) {
-            const outgoing = name === "launcher" ? clipboard : launcher
-            if (outgoing.open || outgoing.transitionProgress > 0) {
-                if (pendingBottomMenu !== name || !viaHover) {
-                    pendingBottomMenu = name
-                    pendingBottomHover = viaHover
-                }
-                if (outgoing.open)
-                    outgoing.hide()
-                // The outgoing panel may have closed before its first frame.
-                Qt.callLater(root.finishBottomHandoff)
-                return
+        if (bottomMenu && hasOtherBottomPanel(name)) {
+            if (pendingBottomMenu !== name || !viaHover) {
+                pendingBottomMenu = name
+                pendingBottomHover = viaHover
             }
+            if (isBottomMenu(menu))
+                itemFor(menu).hide()
+            // The outgoing panel may have closed before its first frame.
+            Qt.callLater(root.finishBottomHandoff)
+            return
         }
 
         const previous = itemFor(menu)
@@ -154,14 +172,18 @@ PanelWindow {
     }
 
     function closeMenu(name) {
-        if (pendingBottomMenu === name)
+        if (pendingBottomMenu === name) {
             clearBottomRequest()
+            if (name === "dmenu")
+                dmenuFinished(false, "")
+        }
         if (menu === name)
             itemFor(name).hide()
     }
 
     function dismissPanels() {
-        clearBottomRequest()
+        if (pendingBottomMenu)
+            closeMenu(pendingBottomMenu)
         if (menu)
             closeMenu(menu)
     }
@@ -317,6 +339,12 @@ PanelWindow {
             height: clipboard.open ? Math.round(clipboard.height) : 0
         }
         Region {
+            x: Math.round(dmenu.x)
+            y: Math.round(dmenu.y)
+            width: dmenu.open ? Math.round(dmenu.width) : 0
+            height: dmenu.open ? Math.round(dmenu.height) : 0
+        }
+        Region {
             x: Math.round(quicksettings.x)
             y: Math.round(quicksettings.y)
             width: quicksettings.open ? Math.round(quicksettings.width) : 0
@@ -391,6 +419,18 @@ PanelWindow {
         HoverHandler {
             id: clipboardPointer
             acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        }
+    }
+
+    Dmenu {
+        id: dmenu
+        onFinished: (accepted, value) => {
+            root.menuClosed("dmenu")
+            root.dmenuFinished(accepted, value)
+        }
+        onTransitionProgressChanged: {
+            if (!open && transitionProgress <= 0)
+                Qt.callLater(root.finishBottomHandoff)
         }
     }
 

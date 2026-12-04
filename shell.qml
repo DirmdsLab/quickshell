@@ -80,6 +80,10 @@ ShellRoot {
         clipboard: root.commandOverlay?.clipboardShortcut || null
     }
 
+    DmenuIpc {
+        overlay: root.preferredOverlay || null
+    }
+
     QuickSettingsIpc {
         quicksettings: root.commandOverlay?.quickSettingsShortcut || null
     }

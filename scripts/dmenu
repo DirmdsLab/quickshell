@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+usage() {
+    printf 'Usage: %s [--config PATH] [-p PROMPT] [--no-custom]\n' "${0##*/}"
+}
+
+fail() {
+    printf 'dmenu: %s\n' "$1" >&2
+    exit 2
+}
+
+config=
+prompt="Select an option"
+allow_custom=true
+
+while (( $# )); do
+    case "$1" in
+        --config|-p|--prompt)
+            (( $# >= 2 )) || fail "Missing value for $1."
+            if [[ "$1" == --config ]]; then
+                config="$2"
+            else
+                prompt="$2"
+            fi
+            shift 2
+            ;;
+        --no-custom)
+            allow_custom=false
+            shift
+            ;;
+        -h|--help)
+            usage
+            exit
+            ;;
+        *)
+            fail "Unknown option: $1"
+            ;;
+    esac
+done
+
+config="${config:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)}"
+qs_command=(qs -p "$config")
+request_dir=$(mktemp -d -- "${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/uwu-dmenu-XXXXXXXX") ||
+    fail "Could not create a prompt request."
+target="${request_dir##*/}"
+waiter=
+
+cleanup() {
+    if [[ -n "$waiter" ]]; then
+        kill "$waiter" 2>/dev/null || true
+        wait "$waiter" 2>/dev/null || true
+    fi
+    "${qs_command[@]}" ipc call -- dmenu close "$request_dir" >/dev/null 2>&1 || true
+    rm -f -- "$request_dir/options" "$request_dir/result"
+    rmdir -- "$request_dir"
+}
+
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+if [[ -t 0 ]]; then
+    : > "$request_dir/options" || fail "Could not save the prompt options."
+else
+    cat > "$request_dir/options" || fail "Could not read the prompt options."
+fi
+
+ack=$("${qs_command[@]}" ipc call -- dmenu open "$request_dir" "$prompt" "$allow_custom") ||
+    fail "Could not open the prompt through Quickshell."
+[[ "$ack" == ok ]] || fail "${ack:-Quickshell did not acknowledge the prompt.}"
+
+"${qs_command[@]}" ipc wait -- "$target" done > "$request_dir/result" &
+waiter=$!
+if ! wait "$waiter"; then
+    waiter=
+    fail "Lost the Quickshell prompt connection."
+fi
+waiter=
+
+reply=$(<"$request_dir/result")
+case "$reply" in
+    ok:*) printf '%s\n' "${reply#ok:}" ;;
+    cancel) exit 1 ;;
+    error:*) fail "${reply#error:}" ;;
+    *) fail "Unexpected response from Quickshell." ;;
+esac

@@ -4,6 +4,7 @@ set -euo pipefail
 
 usage() {
     printf 'Usage: %s [-p CONFIG] TARGET [ACTION [ARG...]]\n' "$0" >&2
+    printf '       %s [-p CONFIG] --dmenu [-p PROMPT] [--no-custom]\n' "$0" >&2
     printf 'Panel targets: launcher, clipboard, quicksettings, navbar, settings, workspaces\n' >&2
     printf 'Control targets: appearance, controls, notifications\n' >&2
 }
@@ -20,6 +21,13 @@ fi
 
 target="${1:-}"
 case "$target" in
+    --dmenu|dmenu)
+        shift
+        if (( ${#config_args[@]} )); then
+            set -- --config "${config_args[1]}" "$@"
+        fi
+        exec "$(dirname -- "${BASH_SOURCE[0]}")/dmenu" "$@"
+        ;;
     launcher|clipboard|quicksettings|navbar|settings|workspaces)
         default_action=toggle
         ;;
