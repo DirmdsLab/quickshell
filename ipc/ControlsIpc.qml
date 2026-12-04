@@ -36,6 +36,10 @@ Item {
             Preferences.apply("edgeHover", true)
         }
 
+        function toggleOverlays(): void { Preferences.overlaysPaused = !Preferences.overlaysPaused }
+        function disableOverlays(): void { Preferences.overlaysPaused = true }
+        function enableOverlays(): void { Preferences.overlaysPaused = false }
+
         function toggleCompiz(): void {
             Preferences.apply("compizEnabled", !Preferences.compizEnabled)
         }

@@ -42,7 +42,7 @@ PanelWindow {
     color: "transparent"
     implicitWidth: Math.max(1, Math.min(notificationScreen ? notificationScreen.width - 24 : 680, 680))
     implicitHeight: Math.ceil(stage.y + stage.height + stackMotion.slideOvershoot + 2)
-    visible: !!notificationScreen && (count > 0 || stackMotion.progress > 0)
+    visible: !Preferences.overlaysPaused && !!notificationScreen && (count > 0 || stackMotion.progress > 0)
 
     onCountChanged: {
         if (count === 0) {
@@ -103,6 +103,8 @@ PanelWindow {
     Connections {
         target: root.center
         function onToastClosing(notificationId, snapshot, swipeOffset) {
+            if (Preferences.overlaysPaused)
+                return
             if (root.expanded) {
                 root.expandedReservedHeight = Math.max(root.expandedReservedHeight, expandedList.height)
                 return
@@ -125,6 +127,21 @@ PanelWindow {
         }
 
         function onToastStacked() { Qt.callLater(root.animateIncoming) }
+    }
+
+    Connections {
+        target: Preferences
+        function onOverlaysPausedChanged() {
+            if (!Preferences.overlaysPaused)
+                return
+            root.expanded = false
+            frontExit.stop()
+            rearExit.stop()
+            root.exitSnapshot = null
+            root.exitStackCount = 0
+            root.outgoingFront = null
+            root.departingPeek = 0
+        }
     }
 
     Binding {

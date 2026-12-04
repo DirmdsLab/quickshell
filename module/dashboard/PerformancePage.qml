@@ -86,15 +86,6 @@ GridLayout {
         }
     }
 
-    PanelLabel {
-        Layout.columnSpan: root.columns
-        Layout.fillWidth: true
-        Layout.minimumWidth: 0
-        visible: root.gpuDevices.length > 0
-        elide: Text.ElideRight
-        text: [root.gpu.name, root.gpu.id, root.gpu.source].filter(Boolean).join(" · ")
-    }
-
     MetricCard {
         Layout.fillWidth: true
         Layout.minimumWidth: 0

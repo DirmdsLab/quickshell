@@ -70,6 +70,22 @@ through **Settings → Appearance → Edge hover** or the appearance IPC actions
 below. This setting is saved and applies across monitors. Panel shortcuts stay
 available while hover is off.
 
+### Pause overlays
+
+Use **Settings → Appearance → Overlay pause** or run one of these commands:
+
+```sh
+qs ipc call appearance toggleOverlays
+qs ipc call appearance disableOverlays
+qs ipc call appearance enableOverlays
+```
+
+Pausing closes the desktop panels and Lyrics, cancels script prompts, and
+suspends edge targets, panel shortcuts, notification banners, and notification
+sounds across monitors. Incoming notifications go to history when history is
+enabled. To resume via Settings, open it directly with
+`qs ipc call settings openPage appearance`. A full shell restart clears the pause.
+
 ### Animation settings
 
 In **Settings → Appearance → Compiz animation**, set **Elasticity** from
@@ -174,8 +190,8 @@ Notifications on that monitor appear below the panel while it is visible.
   Preferences are saved in `config-user.json`.
 - **Performance** shows CPU and GPU usage and temperature, VRAM usage and
   capacity, RAM, and root filesystem (`/`) usage. GPU percentages show the
-  latest reading while the rings animate. The adapter name appears above the
-  meters. Select the adapter in **Settings → System → Performance GPU**.
+  latest reading while the rings animate. Select the adapter in
+  **Settings → System → Performance GPU**.
   **Automatic** uses the first adapter reported by the backend. The selection
   is saved with the shell preferences.
   The panel uses NVTOP snapshots (`nvtop -s`) for utilization and falls back

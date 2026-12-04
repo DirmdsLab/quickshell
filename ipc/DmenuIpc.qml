@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell.Io
 import "../module"
+import "../core"
 
 Item {
     id: root
@@ -15,6 +16,8 @@ Item {
     property string result: ""
 
     function openRequest(path, label, custom) {
+        if (Preferences.overlaysPaused)
+            return "cancel"
         if (requestDir)
             return "A prompt is already active."
         if (!overlay)
@@ -55,6 +58,14 @@ Item {
     }
 
     onOwnerChanged: if (requestDir && !owner) finish("cancel")
+
+    Connections {
+        target: Preferences
+        function onOverlaysPausedChanged() {
+            if (Preferences.overlaysPaused)
+                root.cancel()
+        }
+    }
 
     Connections {
         target: root.owner

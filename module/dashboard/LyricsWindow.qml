@@ -16,6 +16,7 @@ FloatingWindow {
     property var matches: new Map()
     property real nextRequestTime: 0
     property bool showingPreferences: false
+    readonly property bool lyricsAllowed: Preferences.lyricsOverlayEnabled && !Preferences.overlaysPaused
 
     title: "UwU Lyrics"
     implicitWidth: 920
@@ -25,7 +26,7 @@ FloatingWindow {
     visible: false
 
     function openFor(selectedSource, currentSource) {
-        if (!Preferences.lyricsOverlayEnabled)
+        if (!lyricsAllowed)
             return
         if (!visible) {
             sourceId = selectedSource || currentSource
@@ -47,13 +48,7 @@ FloatingWindow {
             contentItem.Window.window?.requestActivate()
     }
 
-    Connections {
-        target: Preferences
-        function onLyricsOverlayEnabledChanged() {
-            if (!Preferences.lyricsOverlayEnabled)
-                root.visible = false
-        }
-    }
+    onLyricsAllowedChanged: if (!lyricsAllowed) visible = false
 
     Shortcut {
         sequence: "Escape"

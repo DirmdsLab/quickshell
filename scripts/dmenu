@@ -69,6 +69,7 @@ fi
 
 ack=$("${qs_command[@]}" ipc call -- dmenu open "$request_dir" "$prompt" "$allow_custom") ||
     fail "Could not open the prompt through Quickshell."
+[[ "$ack" != cancel ]] || exit 1
 [[ "$ack" == ok ]] || fail "${ack:-Quickshell did not acknowledge the prompt.}"
 
 "${qs_command[@]}" ipc wait -- "$target" done > "$request_dir/result" &

@@ -75,7 +75,7 @@ Item {
     }
 
     function blocked(notification) {
-        return Preferences.mutedApps.includes(notification.appName || "Unknown app")
+        return Preferences.overlaysPaused || Preferences.mutedApps.includes(notification.appName || "Unknown app")
             || (Preferences.doNotDisturb && notification.urgency !== NotificationUrgency.Critical)
     }
 
@@ -130,6 +130,10 @@ Item {
         }
         function onDoNotDisturbChanged() { root.expireBlocked() }
         function onMutedAppsChanged() { root.expireBlocked() }
+        function onOverlaysPausedChanged() {
+            if (Preferences.overlaysPaused)
+                root.expireBlocked()
+        }
     }
 
     Component {

@@ -59,6 +59,7 @@ ColumnLayout {
 
         ActionButton {
             text: "Open Launcher"
+            enabled: !Preferences.overlaysPaused
             onClicked: root.launcherRequested()
         }
     }

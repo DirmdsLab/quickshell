@@ -16,7 +16,7 @@ FloatingWindow {
     readonly property bool open: visible
     property string page: "appearance"
     readonly property var pages: [
-        { key: "appearance", title: "Appearance", glyph: "palette", tags: "theme wallpaper display brightness hover sleep workspace transparency tint opacity blue blur animation compiz elasticity magic lamp" },
+        { key: "appearance", title: "Appearance", glyph: "palette", tags: "theme wallpaper display brightness hover overlay pause fullscreen sleep workspace transparency tint opacity blue blur animation compiz elasticity magic lamp" },
         { key: "network", title: "Network & internet", glyph: "wifi", tags: "wifi ethernet hotspot vpn airplane navbar speed mbps mb/s upload download" },
         { key: "bluetooth", title: "Bluetooth", glyph: "bluetooth", tags: "connected devices pair scan" },
         { key: "sound", title: "Sound", glyph: "volume", tags: "volume audio mute microphone output speakers media artwork image gif" },
@@ -248,6 +248,22 @@ FloatingWindow {
                     text: "Choose image"
                     enabled: SystemState.status.wallpaper === "yes"
                     onClicked: root.chooseWallpaper()
+                }
+            }
+
+            SettingRow {
+                Layout.fillWidth: true
+                label: "Overlay pause"
+                detail: "Pause desktop panels, edge hover, and notification alerts."
+
+                ActionButton {
+                    text: Preferences.overlaysPaused ? "Resume" : "Pause"
+                    selected: Preferences.overlaysPaused
+                    onClicked: {
+                        Preferences.overlaysPaused = !Preferences.overlaysPaused
+                        if (Preferences.overlaysPaused)
+                            root.hide()
+                    }
                 }
             }
 

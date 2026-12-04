@@ -36,8 +36,9 @@ PanelWindow {
     readonly property bool hasActiveInteraction: !!menu || !!pendingBottomMenu
     readonly property bool launcherAuthorizing: menu === "launcher" && launcher.bootNextAuthorizing
     readonly property bool dmenuRequested: menu === "dmenu" || pendingBottomMenu === "dmenu"
-    readonly property bool edgesEnabled: Preferences.edgeHover && !settingsOpen
+    readonly property bool edgesEnabled: !Preferences.overlaysPaused && Preferences.edgeHover && !settingsOpen
         && !workspaces.visible && !launcherAuthorizing
+    readonly property bool wantsGrab: !Preferences.overlaysPaused && !!menu && !hoverOpened && !launcherAuthorizing
     readonly property bool modalLauncher: menu === "launcher" && launcher.modalInteraction
     readonly property int dashboardInset: dashboard.visible ? Math.ceil(dashboard.height + 4) : 0
     readonly property bool overMenu: {
@@ -62,12 +63,12 @@ PanelWindow {
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.namespace: "uwu-overlay"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: !menu || launcherAuthorizing ? WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: Preferences.overlaysPaused || !menu || launcherAuthorizing ? WlrKeyboardFocus.None
         : (!hoverOpened || menu === "launcher" || menu === "clipboard" || menu === "workspaces") ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
     color: "transparent"
-    visible: Preferences.edgeHover || !!menu || launcher.visible || clipboard.visible
+    visible: !Preferences.overlaysPaused && (Preferences.edgeHover || !!menu || launcher.visible || clipboard.visible
         || dmenu.visible || quicksettings.visible || navbar.visible || workspaces.visible || dashboard.visible || edgeLevels.visible
-        || tray.visible
+        || tray.visible)
 
     function itemFor(name) {
         switch (name) {
@@ -108,7 +109,7 @@ PanelWindow {
     }
 
     function finishBottomHandoff() {
-        if (!pendingBottomMenu || isBottomMenu(menu))
+        if (Preferences.overlaysPaused || !pendingBottomMenu || isBottomMenu(menu))
             return
 
         if (hasOtherBottomPanel(pendingBottomMenu))
@@ -126,7 +127,7 @@ PanelWindow {
     }
 
     function openMenu(name, viaHover) {
-        if (launcherAuthorizing)
+        if (Preferences.overlaysPaused || launcherAuthorizing)
             return
 
         const bottomMenu = isBottomMenu(name)
@@ -246,6 +247,13 @@ PanelWindow {
 
     Connections {
         target: Preferences
+        function onOverlaysPausedChanged() {
+            if (Preferences.overlaysPaused) {
+                launcher.cancelConfirmation()
+                root.dismissPanels()
+            }
+        }
+
         function onEdgeHoverChanged() {
             if (Preferences.edgeHover)
                 return
@@ -267,17 +275,16 @@ PanelWindow {
 
     Timer {
         interval: 140
-        running: !!root.menu && !root.hoverOpened && !root.grabReady && !root.launcherAuthorizing
+        running: root.wantsGrab && !root.grabReady
         onTriggered: root.grabReady = true
     }
 
     HyprlandFocusGrab {
         windows: [root]
-        active: !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") && root.grabReady
-            && !!root.menu && !root.hoverOpened && !root.launcherAuthorizing
+        active: !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") && root.wantsGrab && root.grabReady
 
         onCleared: {
-            if (root.grabReady && root.menu && !root.hoverOpened && !root.launcherAuthorizing)
+            if (root.wantsGrab && root.grabReady)
                 root.closeMenu(root.menu)
         }
     }
@@ -516,7 +523,8 @@ PanelWindow {
         z: 11
         width: navbarEdge.width
         height: navbarEdge.height
-        available: Preferences.edgeHover && !root.settingsOpen && !root.launcherAuthorizing && root.workspaceHoverArmed
+        available: !Preferences.overlaysPaused && Preferences.edgeHover && !root.settingsOpen
+            && !root.launcherAuthorizing && root.workspaceHoverArmed
             && (root.edgesEnabled || workspaces.open)
         onHoveredChanged: if (!hovered) root.workspaceHoverArmed = true
         onEntered: {

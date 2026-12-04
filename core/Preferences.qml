@@ -10,6 +10,7 @@ Item {
 
     property string mode: "dark"
     property bool edgeHover: true
+    property bool overlaysPaused: false
     property bool compizEnabled: true
     property int compizElasticity: 100
     readonly property real panelElasticity: compizEnabled ? compizElasticity / 100 : 0
