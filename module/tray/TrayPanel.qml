@@ -4,6 +4,8 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Hyprland
+import Quickshell.Io
 import Quickshell.Services.SystemTray
 import "../../core"
 import "../../ui"
@@ -11,11 +13,48 @@ import "../../ui"
 PanelCard {
     id: root
 
+    signal windowRequested(string workspace, string address)
     property SystemTrayItem selectedApp: null
     property var submenus: []
+    property string discordProcess: ""
+    property bool sunshineRunning: false
+    readonly property var nativeApps: SystemTray.items.values
+    readonly property var discordWindow: {
+        const windows = Hyprland.toplevels.values.filter(window => window.workspace?.name && window.address
+            && root.appKind([window.lastIpcObject?.class, window.lastIpcObject?.initialClass,
+                window.wayland?.appId].filter(Boolean).join(" ")) === "discord")
+        return windows.find(window => window.activated) || windows[0] || null
+    }
+    readonly property var apps: {
+        const detected = nativeApps.filter(Boolean).map(item => ({
+            item: item,
+            kind: appKind([item.title, item.tooltipTitle, item.id].join(" ")),
+            name: item.title || item.tooltipTitle || item.id || "Background app",
+            subtitle: "",
+            icon: item.icon
+        }))
+        if ((discordWindow || discordProcess) && !detected.some(entry => entry.kind === "discord")) {
+            const desktop = desktopEntry(discordProcess || "discord")
+            detected.push({
+                kind: "discord",
+                name: desktop?.name || "Discord",
+                subtitle: discordWindow ? "Focus window" : "Open app",
+                icon: iconFor(desktop, "discord")
+            })
+        }
+        if (sunshineRunning && !detected.some(entry => entry.kind === "sunshine")) {
+            detected.push({
+                kind: "sunshine",
+                name: "Sunshine",
+                subtitle: "Open web interface",
+                icon: iconFor(desktopEntry("sunshine"), "sunshine")
+            })
+        }
+        return detected
+    }
     readonly property bool showingMenu: !!selectedApp && selectedApp.hasMenu
     readonly property var currentMenu: submenus.length ? submenus[submenus.length - 1] : appMenu
-    readonly property int appCount: SystemTray.items.values.length
+    readonly property int appCount: apps.length
     readonly property int rowCount: showingMenu ? currentMenu.children.values.length : appCount
 
     anchors.left: parent.left
@@ -31,6 +70,11 @@ PanelCard {
             selectedApp = null
     }
 
+    onOpenChanged: {
+        if (open && Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE"))
+            Hyprland.refreshToplevels()
+    }
+
     onShowingMenuChanged: {
         if (menuList)
             menuList.positionViewAtBeginning()
@@ -39,6 +83,68 @@ PanelCard {
             submenus = []
             for (const submenu of oldMenus.reverse())
                 submenu.destroy()
+        }
+    }
+
+    function appKind(identity) {
+        if (/(^|[^a-z])discord(?:canary|ptb)?([^a-z]|$)/i.test(identity))
+            return "discord"
+        if (/(^|[^a-z])sunshine([^a-z]|$)/i.test(identity))
+            return "sunshine"
+        return ""
+    }
+
+    function desktopEntry(name) {
+        const entries = DesktopEntries.applications.values
+        return entries.find(entry => entry.id.toLowerCase().replace(/\.desktop$/, "") === name)
+            || entries.find(entry => entry.id.toLowerCase().replace(/\.desktop$/, "").endsWith("." + name))
+            || null
+    }
+
+    function iconFor(entry, fallback) {
+        const icon = entry?.icon || fallback
+        return icon.startsWith("/") ? "file://" + icon : Quickshell.iconPath(icon, true)
+    }
+
+    function activateRow(entry) {
+        if (entry.item) {
+            activateApp(entry.item)
+            return
+        }
+
+        root.hide()
+        if (entry.kind === "sunshine") {
+            Quickshell.execDetached(["xdg-open", "https://localhost:47990"])
+        } else if (discordWindow) {
+            root.windowRequested(discordWindow.workspace.name, discordWindow.address)
+        } else if (entry.kind === "discord") {
+            const name = discordProcess || "discord"
+            const desktop = desktopEntry(name)
+            if (desktop)
+                desktop.execute()
+            else
+                Quickshell.execDetached([name])
+        }
+    }
+
+    Timer {
+        interval: 3000
+        running: root.open
+        triggeredOnStart: true
+        repeat: true
+        onTriggered: if (!appScan.running) appScan.running = true
+    }
+
+    Process {
+        id: appScan
+        command: ["bash", Quickshell.shellPath("scripts/tray-apps")]
+        stdout: SplitParser {
+            onRead: line => {
+                if (line.startsWith("discord="))
+                    root.discordProcess = line.slice(8).trim()
+                else if (line.startsWith("sunshine="))
+                    root.sunshineRunning = line.trim() === "sunshine=sunshine"
+            }
         }
     }
 
@@ -132,15 +238,14 @@ PanelCard {
             clip: true
             spacing: 5
             boundsBehavior: Flickable.StopAtBounds
-            model: SystemTray.items
+            model: root.apps
 
             ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
             delegate: RowLayout {
                 id: appRow
 
-                required property SystemTrayItem modelData
-                readonly property string appName: modelData.title || modelData.tooltipTitle || modelData.id || "Background app"
+                required property var modelData
                 width: appList.width
                 height: 48
                 spacing: 5
@@ -150,8 +255,8 @@ PanelCard {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     Layout.minimumWidth: 0
-                    text: appRow.appName
-                    onClicked: root.activateApp(appRow.modelData)
+                    text: appRow.modelData.name
+                    onClicked: root.activateRow(appRow.modelData)
 
                     contentItem: RowLayout {
                         spacing: 10
@@ -163,7 +268,7 @@ PanelCard {
                             Image {
                                 id: appIcon
                                 anchors.fill: parent
-                                source: appRow.modelData.icon
+                                source: appRow.modelData.icon || ""
                                 sourceSize: Qt.size(28, 28)
                                 fillMode: Image.PreserveAspectFit
                             }
@@ -171,27 +276,41 @@ PanelCard {
                             PanelLabel {
                                 anchors.centerIn: parent
                                 visible: appIcon.status !== Image.Ready
-                                text: appRow.appName.slice(0, 1).toUpperCase()
+                                text: appRow.modelData.name.slice(0, 1).toUpperCase()
                                 font.weight: Font.DemiBold
                             }
                         }
 
-                        PanelLabel {
+                        ColumnLayout {
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
-                            text: appButton.text
-                            font.weight: Font.DemiBold
-                            elide: Text.ElideRight
+                            spacing: 0
+
+                            PanelLabel {
+                                Layout.fillWidth: true
+                                text: appButton.text
+                                font.weight: Font.DemiBold
+                                elide: Text.ElideRight
+                            }
+
+                            PanelLabel {
+                                Layout.fillWidth: true
+                                text: appRow.modelData.subtitle
+                                visible: !!text
+                                muted: true
+                                elide: Text.ElideRight
+                            }
                         }
                     }
 
                     TapHandler {
+                        enabled: !!appRow.modelData.item
                         acceptedButtons: Qt.RightButton | Qt.MiddleButton
                         onTapped: (eventPoint, button) => {
                             if (button === Qt.RightButton)
-                                root.openAppMenu(appRow.modelData)
+                                root.openAppMenu(appRow.modelData.item)
                             else
-                                appRow.modelData.secondaryActivate()
+                                appRow.modelData.item.secondaryActivate()
                         }
                     }
                 }
@@ -199,12 +318,12 @@ PanelCard {
                 ActionButton {
                     Layout.preferredWidth: 36
                     Layout.fillHeight: true
-                    visible: appRow.modelData.hasMenu
+                    visible: !!appRow.modelData.item && appRow.modelData.item.hasMenu
                     text: "⋮"
                     leftPadding: 0
                     rightPadding: 0
-                    Accessible.name: appRow.appName + " menu"
-                    onClicked: root.openAppMenu(appRow.modelData)
+                    Accessible.name: appRow.modelData.name + " menu"
+                    onClicked: root.openAppMenu(appRow.modelData.item)
                 }
             }
         }

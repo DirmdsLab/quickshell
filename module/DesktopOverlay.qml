@@ -411,6 +411,7 @@ PanelWindow {
         id: tray
         originX: trayEdge.x + trayEdge.width / 2 - tray.x
         onOpenChanged: if (!open) root.menuClosed("tray")
+        onWindowRequested: (workspace, address) => workspaces.switchTo(workspace, address)
     }
 
     Navbar {

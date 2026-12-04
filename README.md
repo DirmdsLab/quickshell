@@ -86,8 +86,11 @@ Notifications on that monitor appear below the panel while it is visible.
 
 - **Overview** shows the profile photo from Settings, the Linux distribution,
   window manager, uptime, a local 24-hour clock, and a monthly calendar.
-- **Media** shows the active MPRIS player, album art, playback buttons, a
-  seek bar, and a circular audio spectrum. Install CAVA with PipeWire input
+- **Media** shows album art, playback buttons, a seek bar, and a circular
+  audio spectrum. Use **Source** to choose a connected MPRIS player, or
+  choose **Automatic** to follow a newly playing app. Play, pause, previous,
+  next, and seek depend on the controls provided by the selected player.
+  The seek bar sends its command after the drag ends. Install CAVA with PipeWire input
   support for live output audio. On NixOS, add `pkgs.cava` to
   `environment.systemPackages`. The GIF follows MPRIS playback when CAVA is
   unavailable. Set or clear the illustration in **Settings → Sound → Media
@@ -108,10 +111,16 @@ brightness. It uses the same PipeWire and `brightnessctl` integration as
 Quick Settings. Screen brightness is available when a controllable backlight
 is present.
 
-The bottom-left panel shows applications that register StatusNotifier tray icons,
-such as Discord when its tray integration is enabled. Click a row to activate
-the app. Open its menu with right-click or **⋮** when available. App menus and
-submenus are displayed inside the tray panel.
+The bottom-left panel shows applications that register StatusNotifier tray icons.
+It also detects running Discord and Sunshine when they have no registered icon.
+The Discord fallback focuses its Hyprland window or opens the app. The Sunshine
+fallback opens the default web interface at `https://localhost:47990`.
+Right-click a registered tray item or choose **⋮** to open its menu when available.
+
+For media sources, start audio or video playback in Firefox with media controls
+enabled. To expose mpv on NixOS, add `pkgs.mpvScripts.mpris` to the scripts on
+your mpv package, for example `pkgs.mpv.override { scripts = [ pkgs.mpvScripts.mpris ]; }`.
+Other apps appear in **Source** when they publish an MPRIS player on the session bus.
 
 ## Workspace overview
 

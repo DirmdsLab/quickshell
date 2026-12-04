@@ -11,6 +11,7 @@ PanelCard {
 
     required property var notificationCenter
     property string page: "overview"
+    property string mediaSource: ""
     readonly property var pages: [
         { id: "overview", label: "Overview" },
         { id: "media", label: "Media" },
@@ -125,7 +126,14 @@ PanelCard {
     }
 
     Component { id: overviewPage; OverviewPage { active: root.open } }
-    Component { id: mediaPage; MediaPage { active: root.open } }
+    Component {
+        id: mediaPage
+        MediaPage {
+            active: root.open
+            sourceId: root.mediaSource
+            onSourceRequested: busName => { root.mediaSource = busName }
+        }
+    }
     Component { id: performancePage; PerformancePage { active: root.open } }
     Component { id: notificationsPage; NotificationsPage { center: root.notificationCenter } }
 }

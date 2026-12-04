@@ -157,13 +157,13 @@ FocusScope {
         switchDelay.restart()
     }
 
-    function switchTo(name) {
+    function switchTo(name, windowAddress) {
         const workspace = workspaces.find(entry => entry.name === name || "name:" + entry.name === name)
         if (open) {
             switchDelay.stop()
             hide()
         }
-        workspaceSwitch.switchTo(name, workspace?.monitor?.name || "", sourceMonitor)
+        workspaceSwitch.switchTo(name, workspace?.monitor?.name || "", sourceMonitor, windowAddress)
     }
 
     onOpenChanged: {

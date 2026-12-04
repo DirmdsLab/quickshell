@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -u
+
+processes=$(ps -u "$UID" -o comm= 2>/dev/null || true)
+discord=""
+sunshine=""
+
+while IFS= read -r process; do
+    case "${process,,}" in
+        discord|.discord-wrap*|discord-wrapped) discord=discord ;;
+        discordcanary|.discordcanary*) discord=${discord:-discordcanary} ;;
+        discordptb|.discordptb*) discord=${discord:-discordptb} ;;
+        sunshine|.sunshine-wrap*|sunshine-wrapped) sunshine=sunshine ;;
+    esac
+done <<< "$processes"
+
+if [[ -z "$sunshine" ]] && command -v systemctl >/dev/null 2>&1 &&
+    systemctl --user is-active --quiet sunshine.service 2>/dev/null; then
+    sunshine=sunshine
+fi
+
+printf 'discord=%s\nsunshine=%s\n' "$discord" "$sunshine"

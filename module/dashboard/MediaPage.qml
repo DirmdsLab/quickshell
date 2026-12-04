@@ -14,15 +14,43 @@ GridLayout {
     id: root
 
     required property bool active
+    required property string sourceId
+    signal sourceRequested(string busName)
+    property string autoSourceId: ""
+    property var previousPlaying: []
     readonly property bool wide: width >= 515
     readonly property bool hasArtwork: !!Preferences.mediaArtwork
     readonly property bool animatedArtwork: Preferences.mediaArtwork.toLowerCase().split(/[?#]/)[0].endsWith(".gif")
     readonly property var players: Mpris.players.values
-    readonly property var player: players.find(candidate => candidate.isPlaying) || players[0] || null
-    readonly property real duration: player && player.lengthSupported ? Math.max(0, player.length) : 0
+    readonly property var playingSources: players.filter(candidate => candidate.isPlaying).map(candidate => candidate.dbusName)
+    readonly property var sources: {
+        const result = [{ label: "Automatic", busName: "" }]
+        const usedNames = new Map()
+        for (const candidate of players) {
+            const label = candidate.identity || candidate.desktopEntry
+                || candidate.dbusName.replace(/^org\.mpris\.MediaPlayer2\./, "")
+            const count = (usedNames.get(label) || 0) + 1
+            usedNames.set(label, count)
+            result.push({
+                label: count > 1 ? label + " · " + count : label,
+                busName: candidate.dbusName
+            })
+        }
+        return result
+    }
+    readonly property var player: players.find(candidate => candidate.dbusName === sourceId)
+        || players.find(candidate => candidate.dbusName === autoSourceId)
+        || players.find(candidate => candidate.isPlaying) || players[0] || null
+    readonly property real duration: player?.lengthSupported && Number.isFinite(player.length)
+        ? Math.max(0, player.length) : 0
+    readonly property bool canScrub: duration > 0 && !!player?.canSeek && !!player?.positionSupported
+    readonly property bool canPlayOrPause: !!player && (player.isPlaying ? player.canPause : player.canPlay)
     readonly property bool audible: root.active && !SystemState.muted && (!SystemState.sink || SystemState.volume > 0)
         && (spectrumReady ? audioHold.running : players.some(candidate => candidate.isPlaying))
     property real elapsed: 0
+    property real pendingSeek: -1
+    property string seekSource: ""
+    property var seekTrack: null
     property bool spectrumReady: false
     property var bands: []
 
@@ -31,19 +59,81 @@ GridLayout {
     rowSpacing: 12
 
     function updatePosition() {
-        elapsed = player && player.positionSupported ? Math.max(0, player.position) : 0
+        elapsed = player?.positionSupported && Number.isFinite(player.position)
+            ? Math.max(0, player.position) : 0
+    }
+
+    function updateSourceList() {
+        const newSource = playingSources.find(busName => !previousPlaying.includes(busName))
+        if (newSource)
+            autoSourceId = newSource
+        else if (!players.some(candidate => candidate.dbusName === autoSourceId))
+            autoSourceId = playingSources[0] || players[0]?.dbusName || ""
+
+        previousPlaying = playingSources
+        if (sourceId && !players.some(candidate => candidate.dbusName === sourceId))
+            sourceRequested("")
+    }
+
+    function cancelSeek() {
+        seekDelay.stop()
+        pendingSeek = -1
+    }
+
+    function stageSeek(value) {
+        if (!canScrub)
+            return
+        if (!seek.pressed) {
+            seekSource = player.dbusName
+            seekTrack = player.uniqueId
+        }
+        if (player.dbusName !== seekSource || player.uniqueId !== seekTrack)
+            return
+        pendingSeek = value
+        if (!seek.pressed)
+            seekDelay.restart()
+    }
+
+    function commitSeek() {
+        if (!seek.pressed && pendingSeek >= 0 && canScrub
+            && player.dbusName === seekSource && player.uniqueId === seekTrack) {
+            const position = Math.max(0, Math.min(duration, pendingSeek))
+            player.position = position
+            elapsed = position
+        }
+        cancelSeek()
     }
 
     function timeLabel(seconds) {
-        const value = Math.floor(seconds)
+        const value = Math.max(0, Math.floor(seconds))
         const minutes = Math.floor(value / 60)
-        return minutes + ":" + String(value % 60).padStart(2, "0")
+        const hours = Math.floor(minutes / 60)
+        const displayMinutes = hours ? hours + ":" + String(minutes % 60).padStart(2, "0") : minutes
+        return displayMinutes + ":" + String(value % 60).padStart(2, "0")
     }
 
-    onPlayerChanged: updatePosition()
+    onPlayersChanged: Qt.callLater(root.updateSourceList)
+    onPlayingSourcesChanged: Qt.callLater(root.updateSourceList)
+    Component.onCompleted: Qt.callLater(root.updateSourceList)
+
+    onPlayerChanged: {
+        cancelSeek()
+        updatePosition()
+    }
+
+    Connections {
+        target: root.player
+        function onPostTrackChanged() {
+            root.cancelSeek()
+            root.updatePosition()
+        }
+        function onPositionChanged() { root.updatePosition() }
+        function onPlaybackStateChanged() { root.updatePosition() }
+    }
 
     onActiveChanged: {
         if (!active) {
+            cancelSeek()
             bands = []
             spectrumReady = false
             audioHold.stop()
@@ -51,14 +141,15 @@ GridLayout {
     }
 
     Timer {
-        interval: 350
-        running: root.active && !!root.player
+        interval: 250
+        running: root.active && !!root.player?.isPlaying
         repeat: true
         triggeredOnStart: true
         onTriggered: root.updatePosition()
     }
 
     Timer { id: audioHold; interval: 280 }
+    Timer { id: seekDelay; interval: 85; onTriggered: root.commitSeek() }
 
     Process {
         id: spectrum
@@ -86,11 +177,32 @@ GridLayout {
         }
     }
 
+    RowLayout {
+        Layout.columnSpan: root.columns
+        Layout.fillWidth: true
+        spacing: 8
+
+        PanelLabel { text: "Source" }
+
+        ChoiceBox {
+            id: sourceChoice
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Accessible.name: "Media source"
+            model: root.sources
+            textRole: "label"
+            enabled: root.players.length > 0
+            currentIndex: Math.max(0, root.sources.findIndex(entry => entry.busName === root.sourceId))
+            popup.height: Math.min(170, sourceChoice.popup.implicitHeight)
+            onActivated: index => root.sourceRequested(root.sources[index].busName)
+        }
+    }
+
     Item {
         Layout.fillWidth: true
         Layout.minimumWidth: 0
         Layout.preferredWidth: 180
-        Layout.preferredHeight: root.wide ? 244 : 173
+        Layout.preferredHeight: root.wide ? 218 : 166
 
         Item {
             id: disc
@@ -205,8 +317,13 @@ GridLayout {
                 text: root.player && root.player.isPlaying ? "Ⅱ" : "▶"
                 Accessible.name: root.player && root.player.isPlaying ? "Pause" : "Play"
                 selected: true
-                enabled: !!root.player && root.player.canTogglePlaying
-                onClicked: root.player.togglePlaying()
+                enabled: root.canPlayOrPause
+                onClicked: {
+                    if (root.player.isPlaying)
+                        root.player.pause()
+                    else
+                        root.player.play()
+                }
             }
 
             ActionButton {
@@ -222,17 +339,24 @@ GridLayout {
             Layout.fillWidth: true
             Accessible.name: "Track position"
             to: Math.max(1, root.duration)
-            enabled: root.duration > 0 && !!root.player && root.player.canSeek && root.player.positionSupported
-            onMoved: {
-                root.player.position = value
-                root.elapsed = value
+            enabled: root.canScrub
+            onMoved: root.stageSeek(value)
+            onPressedChanged: {
+                if (pressed) {
+                    root.cancelSeek()
+                    root.seekSource = root.player?.dbusName || ""
+                    root.seekTrack = root.player?.uniqueId ?? null
+                } else if (root.pendingSeek >= 0) {
+                    seekDelay.restart()
+                }
             }
 
             Binding {
                 target: seek
                 property: "value"
-                value: Math.min(root.duration, root.elapsed)
+                value: Math.min(root.duration, root.pendingSeek >= 0 ? root.pendingSeek : root.elapsed)
                 when: !seek.pressed
+                restoreMode: Binding.RestoreNone
             }
 
             background: Rectangle {
@@ -266,7 +390,8 @@ GridLayout {
 
             Text {
                 Layout.fillWidth: true
-                text: root.timeLabel(seek.value)
+                text: root.player && root.player.positionSupported
+                    ? root.timeLabel(root.duration > 0 ? seek.value : root.elapsed) : "—"
                 color: Theme.surfaceVariantText
                 font.pixelSize: 11
             }
@@ -285,7 +410,7 @@ GridLayout {
         Layout.fillWidth: true
         Layout.minimumWidth: 0
         Layout.preferredWidth: 156
-        Layout.preferredHeight: root.wide ? 244 : 152
+        Layout.preferredHeight: root.wide ? 218 : 152
 
         Image {
             anchors.fill: parent
