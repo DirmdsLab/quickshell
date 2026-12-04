@@ -87,9 +87,11 @@ Notifications on that monitor appear below the panel while it is visible.
 - **Overview** shows the profile photo from Settings, the Linux distribution,
   window manager, uptime, a local 24-hour clock, and a monthly calendar.
 - **Media** shows album art, playback buttons, a seek bar, and a circular
-  audio spectrum. Use **Source** to choose a connected MPRIS player, or
-  choose **Automatic** to follow a newly playing app. Play, pause, previous,
-  next, and seek depend on the controls provided by the selected player.
+  audio spectrum. Click the button beside **Source** to expand the list inside
+  the panel. Click an app to control that player, or choose **Automatic** to
+  follow a newly playing app. The list updates as players connect and disconnect.
+  Play, pause, previous, next, and seek depend on the controls provided by the
+  selected player.
   The seek bar sends its command after the drag ends. Install CAVA with PipeWire input
   support for live output audio. On NixOS, add `pkgs.cava` to
   `environment.systemPackages`. The GIF follows MPRIS playback when CAVA is
@@ -121,6 +123,9 @@ For media sources, start audio or video playback in Firefox with media controls
 enabled. To expose mpv on NixOS, add `pkgs.mpvScripts.mpris` to the scripts on
 your mpv package, for example `pkgs.mpv.override { scripts = [ pkgs.mpvScripts.mpris ]; }`.
 Other apps appear in **Source** when they publish an MPRIS player on the session bus.
+If the list stays empty while media is playing, run
+`busctl --user --no-pager list | grep '^org\.mpris\.MediaPlayer2\.'` in the same
+desktop session to see which apps are publishing a player.
 
 ## Workspace overview
 

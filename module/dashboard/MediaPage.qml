@@ -16,19 +16,28 @@ GridLayout {
     required property bool active
     required property string sourceId
     signal sourceRequested(string busName)
+    property bool sourcesOpen: false
     property string autoSourceId: ""
     property var previousPlaying: []
     readonly property bool wide: width >= 515
     readonly property bool hasArtwork: !!Preferences.mediaArtwork
     readonly property bool animatedArtwork: Preferences.mediaArtwork.toLowerCase().split(/[?#]/)[0].endsWith(".gif")
-    readonly property var players: Mpris.players.values
+    readonly property var players: {
+        const connected = Mpris.players.values
+        const result = []
+        for (let index = 0; index < connected.length; index++) {
+            const candidate = connected[index]
+            if (candidate)
+                result.push(candidate)
+        }
+        return result
+    }
     readonly property var playingSources: players.filter(candidate => candidate.isPlaying).map(candidate => candidate.dbusName)
     readonly property var sources: {
         const result = [{ label: "Automatic", busName: "" }]
         const usedNames = new Map()
         for (const candidate of players) {
-            const label = candidate.identity || candidate.desktopEntry
-                || candidate.dbusName.replace(/^org\.mpris\.MediaPlayer2\./, "")
+            const label = playerName(candidate)
             const count = (usedNames.get(label) || 0) + 1
             usedNames.set(label, count)
             result.push({
@@ -41,6 +50,9 @@ GridLayout {
     readonly property var player: players.find(candidate => candidate.dbusName === sourceId)
         || players.find(candidate => candidate.dbusName === autoSourceId)
         || players.find(candidate => candidate.isPlaying) || players[0] || null
+    readonly property string sourceLabel: !player ? "Choose source" : sourceId
+        ? (sources.find(entry => entry.busName === sourceId)?.label || playerName(player))
+        : "Automatic · " + playerName(player)
     readonly property real duration: player?.lengthSupported && Number.isFinite(player.length)
         ? Math.max(0, player.length) : 0
     readonly property bool canScrub: duration > 0 && !!player?.canSeek && !!player?.positionSupported
@@ -57,6 +69,11 @@ GridLayout {
     columns: wide ? (hasArtwork ? 3 : 2) : 1
     columnSpacing: 12
     rowSpacing: 12
+
+    function playerName(candidate) {
+        return candidate.identity || candidate.desktopEntry
+            || candidate.dbusName.replace(/^org\.mpris\.MediaPlayer2\./, "")
+    }
 
     function updatePosition() {
         elapsed = player?.positionSupported && Number.isFinite(player.position)
@@ -133,6 +150,7 @@ GridLayout {
 
     onActiveChanged: {
         if (!active) {
+            sourcesOpen = false
             cancelSeek()
             bands = []
             spectrumReady = false
@@ -184,17 +202,48 @@ GridLayout {
 
         PanelLabel { text: "Source" }
 
-        ChoiceBox {
-            id: sourceChoice
+        ActionButton {
+            id: sourceButton
             Layout.fillWidth: true
             Layout.minimumWidth: 0
             Accessible.name: "Media source"
+            Accessible.description: root.sourceLabel
+            selected: root.sourcesOpen
+            text: root.sourceLabel + (root.sourcesOpen ? "  ▴" : "  ▾")
+            onClicked: root.sourcesOpen = !root.sourcesOpen
+        }
+    }
+
+    ColumnLayout {
+        Layout.columnSpan: root.columns
+        Layout.fillWidth: true
+        visible: root.sourcesOpen
+        spacing: 4
+
+        Repeater {
             model: root.sources
-            textRole: "label"
-            enabled: root.players.length > 0
-            currentIndex: Math.max(0, root.sources.findIndex(entry => entry.busName === root.sourceId))
-            popup.height: Math.min(170, sourceChoice.popup.implicitHeight)
-            onActivated: index => root.sourceRequested(root.sources[index].busName)
+
+            ActionButton {
+                required property var modelData
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.preferredHeight: 34
+                text: modelData.label
+                selected: root.sourceId === modelData.busName
+                onClicked: {
+                    root.sourceRequested(modelData.busName)
+                    root.sourcesOpen = false
+                    sourceButton.forceActiveFocus(Qt.OtherFocusReason)
+                }
+            }
+        }
+
+        PanelLabel {
+            Layout.fillWidth: true
+            visible: root.players.length === 0
+            wrapMode: Text.WordWrap
+            muted: true
+            text: "No media sources detected. Start playback in an app with MPRIS support."
         }
     }
 
