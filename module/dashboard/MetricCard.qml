@@ -10,6 +10,7 @@ Rectangle {
     required property string title
     required property string detail
     required property real usage
+    property bool showLatestUsage: false
     property real fill: 0
 
     implicitWidth: 148
@@ -90,7 +91,7 @@ Rectangle {
 
             Text {
                 anchors.centerIn: ring
-                text: root.usage >= 0 ? Math.round(root.fill) + "%" : "—"
+                text: root.usage >= 0 ? Math.round(root.showLatestUsage ? root.usage : root.fill) + "%" : "—"
                 color: Theme.surfaceText
                 font.pixelSize: Math.min(23, Math.max(13, ring.width / 4))
                 font.weight: Font.DemiBold

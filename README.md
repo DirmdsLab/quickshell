@@ -102,12 +102,16 @@ Notifications on that monitor appear below the panel while it is visible.
   detects audio on the default output. It pauses on silence, when output is
   muted, or when Media closes. The spectrum bars use CAVA with PipeWire
   input. On NixOS, add `pkgs.cava` to `environment.systemPackages` for the bars.
-- **Performance** shows CPU and GPU usage and temperature, plus RAM and root
-  filesystem (`/`) usage, capacity, and percentages. The meters animate from
-  zero to the first reading and ease between subsequent readings. CPU usage is
-  sampled from `/proc/stat`. GPU readings use the first supported adapter via
-  `nvidia-smi` or Linux DRM and hwmon files. Unsupported readings use a dash
-  for usage or an unavailable label for temperature.
+- **Performance** shows CPU and GPU usage and temperature, VRAM usage and
+  capacity, RAM, and root filesystem (`/`) usage. GPU percentages show the
+  latest reading while the rings animate. The adapter name appears above the
+  meters with arrows to switch when the backend reports multiple GPUs.
+  The panel uses NVTOP snapshots (`nvtop -s`) for utilization and falls back
+  to `nvidia-smi` or Linux DRM and hwmon readings where available. Dedicated
+  VRAM from the driver takes priority over the GPU memory reported by NVTOP.
+  Missing readings show a dash or an unavailable label.
+  Change the cadence in **Settings → System → Performance update interval**.
+  It defaults to 2000 ms and can be adjusted from 500 to 10000 ms.
 - **Notifications** shows the current shell session's notification history,
   newest first. Use **×** on a row or **Clear all** above the list. This
   history is shared with **Settings → Notifications**.

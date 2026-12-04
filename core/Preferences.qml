@@ -21,6 +21,9 @@ Item {
     property bool keepHistory: true
     property bool notificationSound: false
     property int screenTimeout: 0
+    property int performanceIntervalMs: 2000
+    readonly property int minimumPerformanceIntervalMs: 500
+    readonly property int maximumPerformanceIntervalMs: 10000
     property var mutedApps: []
     property string saveError: ""
     property bool hasProfilePhoto: false
@@ -67,6 +70,7 @@ Item {
             keepHistory: keepHistory,
             notificationSound: notificationSound,
             screenTimeout: screenTimeout,
+            performanceIntervalMs: performanceIntervalMs,
             mutedApps: mutedApps,
             hasProfilePhoto: hasProfilePhoto,
             spectrumArtworkMode: spectrumArtworkMode,
@@ -210,6 +214,10 @@ Item {
             spectrumArtworkMode = saved.spectrumArtworkMode === "custom" && !!spectrumArtwork ? "custom" : "source"
             if (timeoutOptions.includes(saved.screenTimeout))
                 screenTimeout = saved.screenTimeout
+            if (Number.isFinite(saved.performanceIntervalMs)) {
+                performanceIntervalMs = Math.max(minimumPerformanceIntervalMs,
+                    Math.min(maximumPerformanceIntervalMs, Math.round(saved.performanceIntervalMs)))
+            }
             if (Array.isArray(saved.mutedApps))
                 mutedApps = saved.mutedApps.filter(app => typeof app === "string")
             return true

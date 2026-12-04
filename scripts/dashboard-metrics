@@ -40,46 +40,54 @@ cpu_temperature() {
 }
 
 gpu_metrics() {
-    local output usage temp card file
-    if command -v nvidia-smi >/dev/null 2>&1 && command -v timeout >/dev/null 2>&1; then
-        if output=$(timeout 1.5 nvidia-smi --query-gpu=utilization.gpu,temperature.gpu \
-            --format=csv,noheader,nounits 2>/dev/null); then
-            IFS=, read -r usage temp <<< "$output"
-            usage=${usage//[[:space:]]/}
-            temp=${temp//[[:space:]]/}
-            if [[ "$usage" =~ ^[0-9]+$ || "$temp" =~ ^-?[0-9]+$ ]]; then
-                [[ "$usage" =~ ^[0-9]+$ ]] && printf 'gpuUsage=%s\n' "$usage"
-                [[ "$temp" =~ ^-?[0-9]+$ ]] && printf 'gpuTemp=%s\n' "$temp"
-                return
-            fi
+    local snapshot="" output id name usage temp used total card device file vendor
+    local -A nvidia_devices=()
+    if command -v timeout >/dev/null 2>&1; then
+        if command -v nvtop >/dev/null 2>&1 &&
+            snapshot=$(timeout -k 0.2s 1s nvtop -s -P 2>/dev/null); then
+            printf 'gpuSnapshot=%s\n' "${snapshot//$'\n'/ }"
+        fi
+        if command -v nvidia-smi >/dev/null 2>&1 &&
+            output=$(timeout -k 0.2s 0.8s nvidia-smi \
+                --query-gpu=pci.bus_id,name,utilization.gpu,temperature.gpu,memory.used,memory.total \
+                --format=csv,noheader,nounits 2>/dev/null); then
+            while IFS=, read -r id name usage temp used total; do
+                id=${id,,}
+                [[ "$id" =~ ^[0-9a-f]+:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]$ ]] || continue
+                id=${id: -12}
+                nvidia_devices["$id"]=1
+                used=${used//[[:space:]]/}
+                total=${total//[[:space:]]/}
+                [[ "$used" =~ ^[0-9]+$ ]] && used=$((10#$used * 1048576))
+                [[ "$total" =~ ^[0-9]+$ ]] && total=$((10#$total * 1048576))
+                printf 'gpuDevice=%s\t%s\tNVIDIA\t%s\t%s\t%s\t%s\n' \
+                    "$id" "$name" "$usage" "$temp" "$used" "$total"
+            done <<< "$output"
         fi
     fi
 
-    local device="" sensor_device=""
     for card in /sys/class/drm/card*; do
         [[ "${card##*/}" =~ ^card[0-9]+$ ]] || continue
-        if [[ -r "$card/device/gpu_busy_percent" ]]; then
-            device="$card/device"
-            break
-        fi
-        if [[ -z "$sensor_device" ]]; then
-            for file in "$card"/device/hwmon/hwmon*/temp1_input; do
-                if [[ -r "$file" ]]; then
-                    sensor_device="$card/device"
-                    break
-                fi
-            done
-        fi
-    done
-
-    device="${device:-$sensor_device}"
-    [[ -n "$device" ]] || return 0
-    if [[ -r "$device/gpu_busy_percent" ]] && read -r usage < "$device/gpu_busy_percent" &&
-        [[ "$usage" =~ ^[0-9]+$ ]]; then
-        printf 'gpuUsage=%s\n' "$usage"
-    fi
-    for file in "$device"/hwmon/hwmon*/temp1_input; do
-        emit_temperature gpuTemp "$file" && return
+        device="$card/device"
+        [[ -r "$device/vendor" ]] && read -r vendor < "$device/vendor" || continue
+        id=$(readlink -f -- "$device") || continue
+        id=${id##*/}
+        [[ -z "${nvidia_devices[$id]:-}" ]] || continue
+        case "$vendor" in
+            0x1002|0x1022) vendor=AMD ;;
+            0x10de) vendor=NVIDIA ;;
+            0x8086) vendor=Intel ;;
+            *) vendor="GPU" ;;
+        esac
+        usage="" temp="" used="" total=""
+        { read -r usage < "$device/gpu_busy_percent"; } 2>/dev/null || :
+        { read -r used < "$device/mem_info_vram_used"; } 2>/dev/null || :
+        { read -r total < "$device/mem_info_vram_total"; } 2>/dev/null || :
+        for file in "$device"/hwmon/hwmon*/temp1_input; do
+            temp=$(emit_temperature gpuTemp "$file") && break
+        done
+        printf 'gpuDevice=%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+            "$id" "$vendor · ${card##*/}" "$vendor" "$usage" "${temp#gpuTemp=}" "$used" "$total"
     done
 }
 

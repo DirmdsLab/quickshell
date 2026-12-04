@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Controls.Basic
 import QtQuick.Dialogs
 import QtQuick.Effects
 import QtQuick.Layouts
@@ -202,6 +203,27 @@ ColumnLayout {
         Layout.fillWidth: true
         label: "Graphics"
         detail: root.specs.graphics || "Unavailable"
+    }
+
+    SettingRow {
+        Layout.fillWidth: true
+        label: "Performance update interval"
+        detail: "Time between readings in Dashboard → Performance."
+
+        SpinBox {
+            implicitWidth: 150
+            Accessible.name: "Performance update interval"
+            from: Preferences.minimumPerformanceIntervalMs
+            to: Preferences.maximumPerformanceIntervalMs
+            stepSize: 250
+            value: Preferences.performanceIntervalMs
+            textFromValue: (amount, locale) => amount.toLocaleString(locale, "f", 0) + " ms"
+            palette.base: Theme.surfaceHigh
+            palette.text: Theme.surfaceText
+            palette.button: Theme.surfaceHigh
+            palette.buttonText: Theme.surfaceText
+            onValueModified: Preferences.apply("performanceIntervalMs", value)
+        }
     }
 
     SettingRow {
