@@ -11,6 +11,19 @@ ColumnLayout {
 
     SettingRow {
         Layout.fillWidth: true
+        label: "Lyrics overlay"
+        detail: "Show the Lyrics button in the Media hover panel."
+
+        Switch {
+            Accessible.name: "Lyrics overlay"
+            checked: Preferences.lyricsOverlayEnabled
+            palette.highlight: Theme.primary
+            onToggled: Preferences.apply("lyricsOverlayEnabled", checked)
+        }
+    }
+
+    SettingRow {
+        Layout.fillWidth: true
         label: "Lyrics delay (ms)"
         detail: "Positive shows the line later. Negative shows it earlier."
 
@@ -113,7 +126,7 @@ ColumnLayout {
 
     SettingRow {
         Layout.fillWidth: true
-        label: "Lyrics defaults"
+        label: "Playback and display defaults"
 
         ActionButton {
             text: "Reset"

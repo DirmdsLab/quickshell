@@ -510,7 +510,7 @@ GridLayout {
 
             MaterialIconButton {
                 id: lyricsButton
-                visible: !root.lyricsView
+                visible: !root.lyricsView && Preferences.lyricsOverlayEnabled
                 implicitWidth: 34
                 implicitHeight: 32
                 glyph: "lyrics"
@@ -518,7 +518,7 @@ GridLayout {
                 tonal: true
                 ToolTip.text: "Open Lyrics"
                 ToolTip.delay: 600
-                ToolTip.visible: lyricsButton.hovered
+                ToolTip.visible: lyricsButton.visible && lyricsButton.hovered
                 onClicked: root.lyricsRequested(root.sourceId, root.player?.dbusName || "")
             }
         }

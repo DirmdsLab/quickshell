@@ -25,6 +25,8 @@ FloatingWindow {
     visible: false
 
     function openFor(selectedSource, currentSource) {
+        if (!Preferences.lyricsOverlayEnabled)
+            return
         if (!visible) {
             sourceId = selectedSource || currentSource
             showingPreferences = false
@@ -43,6 +45,14 @@ FloatingWindow {
             toplevel.activate()
         else
             contentItem.Window.window?.requestActivate()
+    }
+
+    Connections {
+        target: Preferences
+        function onLyricsOverlayEnabledChanged() {
+            if (!Preferences.lyricsOverlayEnabled)
+                root.visible = false
+        }
     }
 
     Shortcut {

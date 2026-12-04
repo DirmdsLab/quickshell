@@ -103,7 +103,10 @@ Notifications on that monitor appear below the panel while it is visible.
   detects audio on the default output. It pauses on silence, when output is
   muted, or when Media closes. The spectrum bars use CAVA with PipeWire
   input. On NixOS, add `pkgs.cava` to `environment.systemPackages` for the bars.
-  Click **Lyrics** next to the source chip to open a separate window with
+  The Lyrics overlay is off by default. Turn it on in **Settings → Lyrics →
+  Lyrics overlay** to show the **Lyrics** button next to the Media source
+  picker. Turning the overlay off hides the button and closes an open Lyrics
+  window. Click **Lyrics** to open a separate window with
   playback controls, a source picker, and LRCLIB lyrics. It starts with the
   current Media source. Search by artist or title and select a match to use
   that version. Timed lyrics follow the player's position when it is available.
