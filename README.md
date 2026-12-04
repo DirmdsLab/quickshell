@@ -352,7 +352,8 @@ are in **Settings → Notifications**.
 ## User profile and device specifications
 
 In **Settings → System**, select **Choose photo**, drag the image to adjust its
-framing in the square preview, and select **Save photo**. The result is saved as
+framing in the circular preview, and select **Save photo**. The avatar is
+displayed in a circle. The square crop is saved as
 `user-assets/profile-photo.png` under the shell configuration directory.
 **Remove photo** removes the saved copy and returns to the account initials.
 The profile name comes

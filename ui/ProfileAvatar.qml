@@ -10,7 +10,7 @@ Rectangle {
     required property string initials
     readonly property bool photoFailed: portrait.status === Image.Error
 
-    radius: Math.min(28, width * 0.22)
+    radius: Math.min(width, height) / 2
     color: Theme.primaryContainer
 
     PanelLabel {

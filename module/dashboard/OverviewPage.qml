@@ -14,6 +14,10 @@ GridLayout {
     property string distro: ""
     property real uptime: -1
     readonly property bool wide: width >= 430
+    readonly property string clockFont: {
+        const available = Array.from(Qt.fontFamilies())
+        return ["Nunito", "Quicksand", "Varela Round", "Lato"].find(family => available.includes(family)) || "sans-serif"
+    }
     readonly property string loginName: Quickshell.env("USER") || Quickshell.env("LOGNAME") || "User"
     readonly property string windowManager: Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
         ? "Hyprland" : (Quickshell.env("XDG_CURRENT_DESKTOP") || "").split(":").join(" · ") || "—"
@@ -118,8 +122,10 @@ GridLayout {
             PanelLabel {
                 text: Qt.formatTime(clock.date, "HH:mm")
                 color: Theme.surfaceText
-                font.pixelSize: 35
-                font.weight: Font.Medium
+                font.family: root.clockFont
+                font.pixelSize: 36
+                font.weight: Font.Normal
+                font.letterSpacing: -0.4
             }
 
             PanelLabel {

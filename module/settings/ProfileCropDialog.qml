@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import QtQuick.Shapes
 import "../../core"
 import "../../ui"
 
@@ -58,24 +59,67 @@ Popup {
         }
 
         Item {
-            id: cropFrame
-            readonly property real photoRatio: picture.implicitHeight > 0 ? picture.implicitWidth / picture.implicitHeight : 1
+            id: preview
             Layout.alignment: Qt.AlignHCenter
             Layout.preferredWidth: Math.min(250, root.availableWidth)
             Layout.preferredHeight: Layout.preferredWidth
-            clip: true
 
-            Image {
-                id: picture
-                width: Math.max(cropFrame.width, cropFrame.height * cropFrame.photoRatio)
-                height: Math.max(cropFrame.height, cropFrame.width / Math.max(0.001, cropFrame.photoRatio))
-                x: (cropFrame.width - width) * root.horizontalPosition
-                y: (cropFrame.height - height) * root.verticalPosition
-                source: root.photoSource
-                sourceSize: Qt.size(1600, 1600)
-                fillMode: Image.Stretch
-                autoTransform: true
-                asynchronous: true
+            Item {
+                id: cropFrame
+                readonly property real photoRatio: picture.implicitHeight > 0 ? picture.implicitWidth / picture.implicitHeight : 1
+                anchors.fill: parent
+                clip: true
+
+                Image {
+                    id: picture
+                    width: Math.max(cropFrame.width, cropFrame.height * cropFrame.photoRatio)
+                    height: Math.max(cropFrame.height, cropFrame.width / Math.max(0.001, cropFrame.photoRatio))
+                    x: (cropFrame.width - width) * root.horizontalPosition
+                    y: (cropFrame.height - height) * root.verticalPosition
+                    source: root.photoSource
+                    sourceSize: Qt.size(1600, 1600)
+                    fillMode: Image.Stretch
+                    autoTransform: true
+                    asynchronous: true
+                }
+            }
+
+            // Keep the circular guide outside the square item captured on save.
+            Shape {
+                anchors.fill: parent
+
+                ShapePath {
+                    strokeColor: "transparent"
+                    fillColor: Theme.surfaceContainer
+                    fillRule: ShapePath.OddEvenFill
+                    startX: 0
+                    startY: 0
+
+                    PathLine { x: preview.width; y: 0 }
+                    PathLine { x: preview.width; y: preview.height }
+                    PathLine { x: 0; y: preview.height }
+                    PathLine { x: 0; y: 0 }
+
+                    PathAngleArc {
+                        centerX: preview.width / 2
+                        centerY: preview.height / 2
+                        radiusX: Math.min(preview.width, preview.height) / 2
+                        radiusY: radiusX
+                        startAngle: 0
+                        sweepAngle: 360
+                        moveToStart: true
+                    }
+                }
+            }
+
+            Rectangle {
+                anchors.centerIn: parent
+                width: Math.min(preview.width, preview.height)
+                height: width
+                radius: width / 2
+                color: "transparent"
+                border.width: 1
+                border.color: Theme.outlineVariant
             }
 
             DragHandler {
@@ -108,7 +152,7 @@ Popup {
         PanelLabel {
             Layout.fillWidth: true
             text: Preferences.profilePhotoError || (picture.status === Image.Error
-                ? "The selected image could not be opened." : "Drag to position the photo in the square.")
+                ? "The selected image could not be opened." : "Drag to position the photo in the circle.")
             color: Preferences.profilePhotoError || picture.status === Image.Error ? Theme.error : Theme.surfaceVariantText
             wrapMode: Text.WordWrap
         }
