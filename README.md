@@ -103,6 +103,21 @@ Notifications on that monitor appear below the panel while it is visible.
   detects audio on the default output. It pauses on silence, when output is
   muted, or when Media closes. The spectrum bars use CAVA with PipeWire
   input. On NixOS, add `pkgs.cava` to `environment.systemPackages` for the bars.
+  Click **Lyrics** next to the source chip to open a separate window with
+  playback controls, a source picker, and LRCLIB lyrics. It starts with the
+  current Media source. Search by artist or title and select a match to use
+  that version. Timed lyrics follow the player's position when it is available.
+  **Follow** toggles automatic scrolling. Plain lyrics remain readable when a
+  match has no timestamps. LRCLIB receives the track search or the terms you
+  enter while the window is open. Selected matches are kept for the current
+  shell session.
+
+  The Lyrics window uses the same spectrum artwork setting. It centers the
+  original proportions in a square, preserves GIF transparency, and rounds
+  the artwork when it fills the square. The GIF pauses when the window is
+  minimized or closed, or when the audio output is silent. Click **Lyrics**
+  again to activate the same window. Edge hover stays available while the
+  window is open.
 - **Performance** shows CPU and GPU usage and temperature, VRAM usage and
   capacity, RAM, and root filesystem (`/`) usage. GPU percentages show the
   latest reading while the rings animate. The adapter name appears above the

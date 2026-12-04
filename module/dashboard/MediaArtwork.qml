@@ -7,9 +7,13 @@ Item {
 
     required property url source
     required property bool playbackRequested
+    property bool fitInside: false
     readonly property size decodeSize: Qt.size(280, 280)
     readonly property bool gif: source.toString().split(/[?#]/)[0].toLowerCase().endsWith(".gif")
     readonly property int status: gif ? animation.status : still.status
+    readonly property bool fillsCanvas: status === Image.Ready && width > 0 && height > 0
+        && (gif ? animation.paintedWidth : still.paintedWidth) >= width - 0.5
+        && (gif ? animation.paintedHeight : still.paintedHeight) >= height - 0.5
 
     clip: true
 
@@ -17,7 +21,7 @@ Item {
         id: still
         anchors.fill: parent
         source: root.gif ? "" : root.source
-        fillMode: Image.PreserveAspectCrop
+        fillMode: root.fitInside ? Image.PreserveAspectFit : Image.PreserveAspectCrop
         sourceSize: root.decodeSize
     }
 
@@ -26,7 +30,7 @@ Item {
         anchors.fill: parent
         source: root.gif ? root.source : ""
         // Crop the original frame at paint time to preserve its aspect ratio.
-        fillMode: Image.PreserveAspectCrop
+        fillMode: root.fitInside ? Image.PreserveAspectFit : Image.PreserveAspectCrop
         horizontalAlignment: Image.AlignHCenter
         verticalAlignment: Image.AlignVCenter
         cache: true

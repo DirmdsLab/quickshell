@@ -8,6 +8,7 @@ import Quickshell.Hyprland
 
 import "core"
 import "module"
+import "module/dashboard"
 import "module/settings"
 import "module/notifications"
 import "ipc"
@@ -46,6 +47,10 @@ ShellRoot {
             if (root.commandOverlay)
                 root.commandOverlay.openMenu("launcher", false)
         }
+    }
+
+    LyricsWindow {
+        id: lyricsWindow
     }
 
     NotificationCenter {
@@ -156,6 +161,7 @@ ShellRoot {
             notificationHovered: toastIsland.toastHovered && toastIsland.notificationScreen?.name === overlay.screen?.name
             onActivated: root.activate(overlay)
             onSettingsRequested: page => root.openSettings(page)
+            onLyricsRequested: (selectedSource, currentSource) => lyricsWindow.openFor(selectedSource, currentSource)
         }
     }
 

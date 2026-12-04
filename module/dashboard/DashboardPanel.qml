@@ -10,6 +10,7 @@ PanelCard {
     id: root
 
     required property var notificationCenter
+    signal lyricsRequested(string selectedSource, string currentSource)
     property string page: "overview"
     property string mediaSource: ""
     readonly property var pages: [
@@ -188,6 +189,7 @@ PanelCard {
             active: root.open
             sourceId: root.mediaSource
             onSourceRequested: busName => { root.mediaSource = busName }
+            onLyricsRequested: (selectedSource, currentSource) => root.lyricsRequested(selectedSource, currentSource)
         }
     }
     Component { id: performancePage; PerformancePage { active: root.open } }

@@ -17,10 +17,13 @@ GridLayout {
     required property bool active
     required property string sourceId
     signal sourceRequested(string busName)
+    signal lyricsRequested(string selectedSource, string currentSource)
+    property bool lyricsView: false
+    property real maximumPreviewSize: 360
     property bool sourcesOpen: false
     property string autoSourceId: ""
     property var previousPlaying: []
-    readonly property bool wide: width >= 515
+    readonly property bool wide: !lyricsView && width >= 515
     readonly property url coverSource: Preferences.spectrumArtworkMode === "custom" && Preferences.spectrumArtwork
         ? Preferences.spectrumArtwork : player?.trackArtUrl || ""
     readonly property var players: {
@@ -140,6 +143,13 @@ GridLayout {
         return displayMinutes + ":" + String(value % 60).padStart(2, "0")
     }
 
+    function cycleLoop() {
+        if (player?.canControl && player.loopSupported) {
+            player.loopState = player.loopState === MprisLoopState.None ? MprisLoopState.Playlist
+                : player.loopState === MprisLoopState.Playlist ? MprisLoopState.Track : MprisLoopState.None
+        }
+    }
+
     onPlayersChanged: Qt.callLater(root.updateSourceList)
     onPlayingSourcesChanged: Qt.callLater(root.updateSourceList)
     Component.onCompleted: Qt.callLater(root.updateSourceList)
@@ -224,16 +234,17 @@ GridLayout {
         Layout.fillWidth: true
         Layout.minimumWidth: 0
         Layout.preferredWidth: 180
-        Layout.preferredHeight: root.wide ? 230 : 166
+        Layout.preferredHeight: root.lyricsView ? Math.max(1, Math.min(root.width, root.maximumPreviewSize))
+            : root.wide ? 230 : 166
 
         Item {
             id: disc
-            width: Math.max(1, Math.min(parent.width, parent.height, 184))
+            width: Math.max(1, Math.min(parent.width, parent.height, root.lyricsView ? root.maximumPreviewSize : 184))
             height: width
             anchors.centerIn: parent
 
             Repeater {
-                model: 32
+                model: root.lyricsView ? 0 : 32
 
                 Item {
                     id: barSlot
@@ -258,10 +269,10 @@ GridLayout {
             Rectangle {
                 id: cover
                 anchors.centerIn: parent
-                width: parent.width * 0.69
+                width: parent.width * (root.lyricsView ? 1 : 0.69)
                 height: width
                 radius: width / 2
-                color: Theme.secondaryContainer
+                color: root.lyricsView ? "transparent" : Theme.secondaryContainer
 
                 Text {
                     anchors.centerIn: parent
@@ -274,7 +285,7 @@ GridLayout {
                 Image {
                     id: playerIcon
                     anchors.centerIn: parent
-                    width: parent.width * 0.52
+                    width: root.lyricsView ? Math.min(88, parent.width * 0.35) : parent.width * 0.52
                     height: width
                     source: albumArt.status !== Image.Ready ? root.resolvePlayerIcon() : ""
                     sourceSize: Qt.size(128, 128)
@@ -284,7 +295,7 @@ GridLayout {
                 Rectangle {
                     id: coverMask
                     anchors.fill: parent
-                    radius: width / 2
+                    radius: root.lyricsView ? Math.min(24, width / 2) : width / 2
                     visible: false
                     layer.enabled: true
                 }
@@ -294,7 +305,8 @@ GridLayout {
                     anchors.fill: parent
                     source: root.coverSource
                     playbackRequested: outputMeter.enabled && root.soundDetected
-                    layer.enabled: true
+                    fitInside: root.lyricsView
+                    layer.enabled: !root.lyricsView || fillsCanvas
                     layer.effect: MultiEffect {
                         maskEnabled: true
                         maskSource: coverMask
@@ -337,6 +349,15 @@ GridLayout {
             spacing: 6
 
             MaterialIconButton {
+                visible: root.lyricsView
+                glyph: "shuffle"
+                label: "Shuffle"
+                enabled: !!root.player?.canControl && !!root.player?.shuffleSupported
+                selected: !!root.player?.shuffle
+                onClicked: root.player.shuffle = !root.player.shuffle
+            }
+
+            MaterialIconButton {
                 glyph: "previous"
                 label: "Previous track"
                 enabled: !!root.player && root.player.canGoPrevious
@@ -362,6 +383,16 @@ GridLayout {
                 label: "Next track"
                 enabled: !!root.player && root.player.canGoNext
                 onClicked: root.player.next()
+            }
+
+            MaterialIconButton {
+                visible: root.lyricsView
+                glyph: "repeat"
+                label: root.player?.loopState === MprisLoopState.Track ? "Repeat track"
+                    : root.player?.loopState === MprisLoopState.Playlist ? "Repeat playlist" : "Repeat off"
+                enabled: !!root.player?.canControl && !!root.player?.loopSupported
+                selected: enabled && root.player.loopState !== MprisLoopState.None
+                onClicked: root.cycleLoop()
             }
         }
 
@@ -433,18 +464,67 @@ GridLayout {
                 font.pixelSize: 11
             }
         }
-        ActionButton {
-            id: sourceButton
+        RowLayout {
             Layout.alignment: Qt.AlignHCenter
-            Layout.maximumWidth: parent.width
-            implicitHeight: 32
-            topPadding: 4
-            bottomPadding: 4
-            Accessible.name: "Media source"
-            Accessible.description: root.sourceLabel
-            selected: root.sourcesOpen
-            text: root.sourceLabel
-            onClicked: root.sourcesOpen = !root.sourcesOpen
+            Layout.fillWidth: true
+            Layout.maximumWidth: 260
+            spacing: 7
+
+            ActionButton {
+                id: sourceButton
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                implicitHeight: 32
+                topPadding: 4
+                bottomPadding: 4
+                Accessible.name: "Media source"
+                Accessible.description: root.sourceLabel
+                selected: root.sourcesOpen
+                text: root.sourceLabel
+                onClicked: root.sourcesOpen = !root.sourcesOpen
+            }
+
+            MaterialIconButton {
+                id: lyricsButton
+                visible: !root.lyricsView
+                implicitWidth: 34
+                implicitHeight: 32
+                glyph: "lyrics"
+                label: "Open Lyrics"
+                tonal: true
+                ToolTip.text: "Open Lyrics"
+                ToolTip.delay: 600
+                ToolTip.visible: lyricsButton.hovered
+                onClicked: root.lyricsRequested(root.sourceId, root.player?.dbusName || "")
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 24
+            visible: root.lyricsView && root.showSpectrum
+            spacing: 3
+
+            Repeater {
+                model: 32
+                delegate: Item {
+                    id: band
+                    required property int index
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    readonly property real level: Math.max(0, Math.min(1, (root.bands[index] || 0) / 100))
+
+                    Rectangle {
+                        anchors.bottom: parent.bottom
+                        width: parent.width
+                        height: 2 + (parent.height - 2) * band.level
+                        radius: width / 2
+                        color: band.level > 0 ? Theme.primary : Theme.outlineVariant
+                        opacity: 0.55
+                        Behavior on height { NumberAnimation { duration: 65 } }
+                    }
+                }
+            }
         }
 
         ColumnLayout {

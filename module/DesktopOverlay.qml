@@ -23,6 +23,7 @@ PanelWindow {
     property bool notificationHovered: false
     signal activated()
     signal settingsRequested(string page)
+    signal lyricsRequested(string selectedSource, string currentSource)
 
     property string menu: ""
     property string pendingBottomMenu: ""
@@ -432,6 +433,10 @@ PanelWindow {
         id: dashboard
         notificationCenter: root.notificationCenter
         onOpenChanged: if (!open) root.menuClosed("dashboard")
+        onLyricsRequested: (selectedSource, currentSource) => {
+            dashboard.hide()
+            root.lyricsRequested(selectedSource, currentSource)
+        }
     }
 
     EdgeLevels {
