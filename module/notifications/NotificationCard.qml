@@ -88,7 +88,7 @@ Rectangle {
                 leftPadding: 0
                 rightPadding: 0
                 text: "×"
-                Accessible.name: "Dismiss notification"
+                Accessible.name: "Hide notification banner"
                 onClicked: if (root.notice) root.notice.dismiss()
             }
         }

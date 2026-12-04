@@ -15,7 +15,7 @@ Item {
     property bool paused: false
     signal toastRequested()
     signal toastStacked()
-    signal lastToastClosing(var notification)
+    signal toastClosing(int notificationId, var snapshot, real swipeOffset)
 
     function clearHistory() { history = [] }
 
@@ -57,7 +57,13 @@ Item {
         const startingStack = entries.length === 0
         if (startingStack)
             toastRequested()
-        entries = [{ id: notification.id, notice: notification, lifetime: lifetime }].concat(entries)
+        entries = [{
+            id: notification.id,
+            notice: notification,
+            lifetime: lifetime,
+            snapshot: toastSnapshot(notification),
+            swipeOffset: 0
+        }].concat(entries)
         if (!startingStack)
             toastStacked()
 
@@ -73,12 +79,30 @@ Item {
             || (Preferences.doNotDisturb && notification.urgency !== NotificationUrgency.Critical)
     }
 
+    function toastSnapshot(notification) {
+        return {
+            appName: notification.appName,
+            summary: notification.summary,
+            body: notification.body,
+            urgency: notification.urgency,
+            actions: Array.from(notification.actions || [], action => ({ text: action.text }))
+        }
+    }
+
+    function hideToast(notificationId, offset) {
+        const entry = entries.find(item => item.id === notificationId)
+        if (entry?.notice) {
+            entry.swipeOffset = offset
+            entry.notice.dismiss()
+        }
+    }
+
     function remove(notificationId) {
         const entry = entries.find(item => item.id === notificationId)
         if (!entry)
             return
-        if (entries.length === 1 && entry.notice)
-            lastToastClosing(entry.notice)
+        const snapshot = entry.notice ? toastSnapshot(entry.notice) : entry.snapshot
+        toastClosing(notificationId, snapshot, entry.swipeOffset)
         entries = entries.filter(item => item.id !== notificationId)
         entry.lifetime.destroy()
     }

@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Layouts
 import "../../core"
 import "../../ui"
+import "../dashboard"
 
 ColumnLayout {
     id: root
@@ -83,14 +84,8 @@ ColumnLayout {
         }
     }
 
-    Repeater {
-        model: root.center.history
-        delegate: SettingRow {
-            required property var modelData
-            Layout.fillWidth: true
-            label: (modelData.title || "Notification") + " · " + modelData.app
-            detail: Qt.formatDateTime(modelData.time, "dd MMM · hh:mm")
-                + (modelData.body ? "\n" + modelData.body : "")
-        }
+    NotificationsPage {
+        Layout.fillWidth: true
+        center: root.center
     }
 }

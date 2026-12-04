@@ -114,8 +114,13 @@ Notifications on that monitor appear below the panel while it is visible.
   Change the cadence in **Settings → System → Performance update interval**.
   It defaults to 2000 ms and can be adjusted from 500 to 10000 ms.
 - **Notifications** shows the current shell session's notification history,
-  newest first. Use **×** on a row or **Clear all** above the list. This
-  history is shared with **Settings → Notifications**.
+  newest first. Drag a row left with the mouse or select **×** to remove it.
+  **Clear all** animates the rows out together. This history is shared with
+  **Settings → Notifications**.
+
+Drag a notification banner left to hide it and keep its history entry.
+When stacked banners expire or are hidden, the remaining cards settle into
+place.
 
 The right-center panel shows two vertical sliders for output volume and
 brightness. It uses the same PipeWire and `brightnessctl` integration as
@@ -339,9 +344,10 @@ notify-send "center atas"
 
 The island appears at the top center of the focused display and is up to 680
 logical pixels wide. When multiple notifications are active, the newest card
-sits in front and up to two cards peek out underneath. The first toast and
-the last closing toast animate with the whole stack. New cards entering an
-open, collapsed stack animate in front of the stack. Use the notification
+sits in front and up to two cards peek out underneath. New cards slide and fade
+into position without restarting an entrance already in progress. An expiring
+front card lifts away as its successor moves forward. If several cards expire
+together, the visible layers close as a single stack. Use the notification
 count to expand the stack and dismiss or act on an individual alert. UwU Shell needs
 the `org.freedesktop.Notifications` session D-Bus name. Stop any other
 notification daemon that owns the name, such as Dunst, Mako or SwayNotificationCenter,
