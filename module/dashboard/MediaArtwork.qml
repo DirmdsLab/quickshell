@@ -11,6 +11,8 @@ Item {
     readonly property bool gif: source.toString().split(/[?#]/)[0].toLowerCase().endsWith(".gif")
     readonly property int status: gif ? animation.status : still.status
 
+    clip: true
+
     Image {
         id: still
         anchors.fill: parent
@@ -23,8 +25,10 @@ Item {
         id: animation
         anchors.fill: parent
         source: root.gif ? root.source : ""
+        // Crop the original frame at paint time to preserve its aspect ratio.
         fillMode: Image.PreserveAspectCrop
-        sourceSize: root.decodeSize
+        horizontalAlignment: Image.AlignHCenter
+        verticalAlignment: Image.AlignVCenter
         cache: true
         paused: !root.playbackRequested
 
