@@ -29,10 +29,7 @@ Item {
     property var queuedRequest: null
     property bool hasQueuedRequest: false
     property bool isLoadingMore: false
-    property int loadedOffset: 0
     property bool showMoreAvailable: false
-    property int baseMaxId: 0
-    property int consecutiveEmptyRanges: 0
     property string lastInputMode: "history"
 
     property bool commandMode: search.text.trim().startsWith(">")
@@ -192,9 +189,7 @@ Item {
             id: "clipboard-show-more",
             kind: "show-more",
             name: "Show more",
-            genericName: "Load entries " + (root.loadedOffset + 1)
-                + "-" + (root.loadedOffset + 10),
-            comment: "Load the next clipboard range",
+            genericName: "Load older clipboard entries",
             icon: Qt.resolvedUrl("../../Icon/more.svg")
         }
     }
@@ -252,15 +247,24 @@ Item {
     }
 
     function appendHistoryMoreEntries(entries) {
-        if (entries.length === 0) {
+        const lastIndex = displayModel.count - 1
+        const hasMarker = lastIndex >= 0 && displayModel.get(lastIndex).entryKind === "show-more"
+        let startIndex = 0
+
+        // Reuse the marker's row so the selection and viewport keep their position.
+        if (hasMarker && entries.length > 0) {
+            displayModel.set(lastIndex, {
+                entryKind: "history",
+                payload: root.serializeEntry(entries[0])
+            })
+            startIndex = 1
+        } else if (hasMarker) {
             if (!root.shouldShowMoreEntry())
                 root.removeTrailingShowMoreEntry()
             return
         }
 
-        root.removeTrailingShowMoreEntry()
-
-        for (let index = 0; index < entries.length; index++)
+        for (let index = startIndex; index < entries.length; index++)
             root.appendDisplayEntry(entries[index])
 
         if (root.shouldShowMoreEntry())
@@ -287,30 +291,6 @@ Item {
         return search.text.trim().length === 0 ? "history" : "search"
     }
 
-    function scrollToIndexSmooth(index) {
-        if (index < 0 || index >= appList.count)
-            return
-
-        Qt.callLater(function() {
-            if (index < 0 || index >= appList.count)
-                return
-
-            const previousContentY = appList.contentY
-            appList.positionViewAtIndex(index, ListView.Contain)
-            const targetContentY = appList.contentY
-            appList.contentY = previousContentY
-            appList.currentIndex = index
-
-            if (Math.abs(targetContentY - previousContentY) < 1)
-                return
-
-            listScrollAnimation.stop()
-            listScrollAnimation.from = previousContentY
-            listScrollAnimation.to = targetContentY
-            listScrollAnimation.start()
-        })
-    }
-
     function toggle() {
         if (root.open)
             root.hide()
@@ -335,11 +315,8 @@ Item {
         root.actionIndex = 0
         root.historyEntries = []
         root.imagePaths = ({})
-        root.loadedOffset = 0
         root.showMoreAvailable = false
         root.isLoadingMore = false
-        root.baseMaxId = 0
-        root.consecutiveEmptyRanges = 0
         root.lastInputMode = "history"
         displayModel.clear()
 
@@ -381,15 +358,13 @@ Item {
         root.isLoadingMore = false
     }
 
-    function requestList(args, mode, resetEntries, offsetEnd) {
+    function requestList(args, mode) {
         root.requestSequence += 1
 
         const request = {
             id: root.requestSequence,
             args: args,
-            mode: mode,
-            resetEntries: resetEntries,
-            offsetEnd: offsetEnd || 0
+            mode: mode
         }
 
         root.latestRequestId = request.id
@@ -410,32 +385,17 @@ Item {
     }
 
     function requestInitialHistory() {
-        root.loadedOffset = 0
         root.showMoreAvailable = false
-        root.baseMaxId = 0
-        root.consecutiveEmptyRanges = 0
-        root.requestList(
-            ["list", "range", "0-10"],
-            "history-initial",
-            true,
-            10
-        )
+        root.requestList(["list", "page"], "history-initial")
     }
 
     function loadMore() {
-        if (!root.showMoreAvailable || root.isLoadingMore)
+        if (!root.shouldShowMoreEntry() || root.isLoadingMore || root.historyEntries.length === 0)
             return
 
-        const rangeStart = root.loadedOffset
-        const rangeEnd = rangeStart + 10
-
+        const oldestId = root.historyEntries[root.historyEntries.length - 1].id
         root.isLoadingMore = true
-        root.requestList(
-            ["list", "range", String(rangeStart) + "-" + String(rangeEnd)],
-            "history-more",
-            false,
-            rangeEnd
-        )
+        root.requestList(["list", "page", oldestId], "history-more")
     }
 
     function runSearch() {
@@ -448,9 +408,8 @@ Item {
             root.historyEntries = []
             root.imagePaths = ({})
             displayModel.clear()
-            root.loadedOffset = 0
             root.showMoreAvailable = false
-            root.requestList(["list", "pin", "all"], "pins", true, 0)
+            root.requestList(["list", "pin", "all"], "pins")
             return
         }
 
@@ -464,7 +423,6 @@ Item {
 
         root.historyEntries = []
         root.imagePaths = ({})
-        root.loadedOffset = 0
         root.showMoreAvailable = false
         displayModel.clear()
 
@@ -472,11 +430,11 @@ Item {
         const textTypeQuery = /^type\s+text$/i.test(value)
 
         if (imageTypeQuery) {
-            root.requestList(["search", "type", "img"], "search", true, 0)
+            root.requestList(["search", "type", "img"], "search")
         } else if (textTypeQuery) {
-            root.requestList(["search", "type", "text"], "search", true, 0)
+            root.requestList(["search", "type", "text"], "search")
         } else {
-            root.requestList(["search", value], "search", true, 0)
+            root.requestList(["search", value], "search")
         }
     }
 
@@ -518,62 +476,17 @@ Item {
             return Number(right.id) - Number(left.id)
         })
 
-        if (request.mode === "history-initial") {
-            root.historyEntries = parsedEntries
-            root.loadedOffset = request.offsetEnd
-            root.baseMaxId = parsedEntries.length > 0
-                ? Number(parsedEntries[0].id)
-                : 0
-            root.consecutiveEmptyRanges = 0
-            root.showMoreAvailable = parsedEntries.length > 0
-                && root.baseMaxId > request.offsetEnd
-            root.rebuildDisplayModel()
-        } else if (request.mode === "history-more") {
-            const existingIds = ({})
-            const previousEntryCount = root.historyEntries.length
+        const paginated = request.mode === "history-initial" || request.mode === "history-more"
+        root.showMoreAvailable = paginated && lines.includes("HasMore: yes")
 
-            for (let existingIndex = 0; existingIndex < root.historyEntries.length; existingIndex++)
-                existingIds[String(root.historyEntries[existingIndex].id)] = true
-
-            const appendedEntries = []
-
-            for (let entryIndex = 0; entryIndex < parsedEntries.length; entryIndex++) {
-                const entry = parsedEntries[entryIndex]
-                const entryId = String(entry.id)
-
-                if (existingIds[entryId])
-                    continue
-
-                existingIds[entryId] = true
-                appendedEntries.push(entry)
-            }
-
-            root.historyEntries = root.historyEntries.concat(appendedEntries)
-            root.loadedOffset = request.offsetEnd
-
-            if (appendedEntries.length === 0)
-                root.consecutiveEmptyRanges += 1
-            else
-                root.consecutiveEmptyRanges = 0
-
-            // Stop after several ranges without new entries to avoid an endless Show more loop.
-            root.showMoreAvailable = root.baseMaxId > request.offsetEnd
-                && root.consecutiveEmptyRanges < 3
-
-            request.appendedCount = appendedEntries.length
-            request.previousEntryCount = previousEntryCount
-
-            // Append only the new rows. Existing delegates remain mounted.
-            root.appendHistoryMoreEntries(appendedEntries)
-        } else {
-            root.historyEntries = parsedEntries
-            root.loadedOffset = 0
-            root.showMoreAvailable = false
-            root.baseMaxId = 0
-            root.consecutiveEmptyRanges = 0
-            root.rebuildDisplayModel()
+        if (request.mode === "history-more") {
+            root.historyEntries = root.historyEntries.concat(parsedEntries)
+            root.appendHistoryMoreEntries(parsedEntries)
+            return
         }
 
+        root.historyEntries = parsedEntries
+        root.rebuildDisplayModel()
         Qt.callLater(function() {
             if (
                 request.id !== root.latestRequestId
@@ -584,15 +497,8 @@ Item {
                 return
             }
 
-            if (request.mode !== "history-more") {
-                appList.currentIndex = 0
-                appList.positionViewAtIndex(0, ListView.Beginning)
-            } else if ((request.appendedCount || 0) > 0) {
-                const firstNewIndex = request.previousEntryCount
-                root.scrollToIndexSmooth(firstNewIndex)
-            } else if (appList.currentIndex >= 0 && appList.currentIndex < appList.count) {
-                appList.positionViewAtIndex(appList.currentIndex, ListView.Contain)
-            }
+            appList.currentIndex = 0
+            appList.positionViewAtIndex(0, ListView.Beginning)
         })
     }
 
@@ -820,14 +726,6 @@ Item {
         id: displayModel
     }
 
-    NumberAnimation {
-        id: listScrollAnimation
-        target: appList
-        property: "contentY"
-        duration: 240
-        easing.type: Easing.OutCubic
-    }
-
     Process {
         id: listProcess
         command: []
@@ -935,10 +833,7 @@ Item {
 
                 root.historyEntries = []
                 root.imagePaths = ({})
-                root.loadedOffset = 0
                 root.showMoreAvailable = false
-                root.baseMaxId = 0
-                root.consecutiveEmptyRanges = 0
                 displayModel.clear()
 
                 root.requestInitialHistory()
@@ -1254,7 +1149,9 @@ Item {
                     onCountChanged: {
                         if (count === 0) {
                             currentIndex = -1
-                        } else if (currentIndex < 0 || currentIndex >= count) {
+                        } else if (currentIndex >= count) {
+                            currentIndex = count - 1
+                        } else if (currentIndex < 0) {
                             currentIndex = 0
                         }
                     }
@@ -1277,7 +1174,9 @@ Item {
 
                         radius: 12
 
-                        color: "transparent"
+                        color: mouseArea.containsMouse && appList.currentIndex !== index
+                            ? Theme.surfaceHigh
+                            : "transparent"
 
                         Row {
                             anchors.fill: parent
@@ -1367,20 +1266,9 @@ Item {
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
 
-                            onEntered: {
-                                appList.currentIndex = appDelegate.index
-                            }
-
                             onClicked: {
-                                appList.currentIndex = appDelegate.index
-
-                                if (
-                                    appDelegate.entryData.kind === "show-more"
-                                    && root.isLoadingMore
-                                ) {
-                                    return
-                                }
-
+                                if (appDelegate.entryData.kind !== "show-more")
+                                    appList.currentIndex = appDelegate.index
                                 root.activateEntry(appDelegate.entryData)
                             }
                         }

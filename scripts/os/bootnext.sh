@@ -3,6 +3,7 @@ set -euo pipefail
 
 export PATH="/run/current-system/sw/bin:/run/wrappers/bin:/usr/bin:/bin:${PATH:-}"
 
+export LC_ALL=C
 MODE="${1:-normal}"
 SCRIPT_NAME="${0##*/}"
 
@@ -76,14 +77,19 @@ load_entries() {
         match_text="${BASH_REMATCH[0]}"
         description="${line:${#match_text}}"
 
-        [[ -n "$active_flag" ]] || continue
-        [[ "$description" =~ HD\(([0-9]+),GPT,([[:xdigit:]-]+), ]] || continue
+        [[ -n "$active_flag" || "$boot_id" == "$CURRENT_BOOT" ]] || continue
+        efi_partition="-"
+        partuuid="-"
 
-        efi_partition="${BASH_REMATCH[1]}"
-        partuuid="${BASH_REMATCH[2],,}"
+        if [[ "$description" =~ HD\(([0-9]+),GPT,([[:xdigit:]-]+), ]]; then
+            efi_partition="${BASH_REMATCH[1]}"
+            partuuid="${BASH_REMATCH[2],,}"
+        fi
 
-        [[ -n "${partitions[$partuuid]+present}" ]] || continue
-        [[ "${partitions[$partuuid]}" == "$efi_partition" ]] || continue
+        # The currently running entry remains selectable even without a local GPT match.
+        if [[ "$boot_id" != "$CURRENT_BOOT" && "${partitions[$partuuid]:-}" != "$efi_partition" ]]; then
+            continue
+        fi
 
         label="${description%%HD(*}"
         label="${label%"${label##*[![:space:]]}"}"
@@ -173,50 +179,91 @@ print_terminal_list() {
     printf '\n'
 }
 
-set_next_and_reboot_as_root() {
+boot_variable_id() {
+    local boot_data="$1"
+    local variable="$2"
+    local line
+
+    while IFS= read -r line; do
+        if [[ "$line" =~ ^${variable}:[[:blank:]]*([[:xdigit:]]{4})([[:blank:]]|$) ]]; then
+            printf '%s\n' "${BASH_REMATCH[1]^^}"
+            return
+        fi
+    done <<< "$boot_data"
+    return 0
+}
+
+set_next_as_root() {
     local selected_boot="${1^^}"
-    local index found=false
+    local boot_data current_boot saved_next set_output
+    local entry_pattern="^Boot${selected_boot}(\\*)?[[:blank:]]"
 
     (( EUID == 0 )) || error 'This action must run through the polkit authorization dialog.'
     [[ "$selected_boot" =~ ^[[:xdigit:]]{4}$ ]] || error 'Invalid EFI boot ID.'
-
-    require_commands
+    command -v efibootmgr >/dev/null 2>&1 || error 'Required command not found: efibootmgr.'
     check_uefi
-    load_entries
 
-    for ((index = 0; index < ${#BOOT_IDS[@]}; index++)); do
-        if [[ "${BOOT_IDS[$index]}" == "$selected_boot" ]]; then
-            found=true
-            break
+    boot_data="$(efibootmgr --verbose)" || error 'Failed to read EFI boot entries.'
+    grep -Eiq "$entry_pattern" <<< "$boot_data" \
+        || error "Boot entry $selected_boot is no longer available."
+    current_boot="$(boot_variable_id "$boot_data" BootCurrent)"
+    saved_next="$(boot_variable_id "$boot_data" BootNext)"
+
+    if [[ "$saved_next" != "$selected_boot" ]]; then
+        if ! set_output="$(efibootmgr --bootnext "$selected_boot" 2>&1)"; then
+            printf '%s\n' "$set_output" >&2
         fi
-    done
+        boot_data="$(efibootmgr --verbose)" || error 'Failed to verify BootNext.'
+        saved_next="$(boot_variable_id "$boot_data" BootNext)"
+    fi
 
-    [[ "$found" == true ]] || error "Boot entry $selected_boot is no longer available."
+    [[ "$saved_next" == "$selected_boot" ]] || error "BootNext was not set to Boot$selected_boot."
 
-    efibootmgr --bootnext "$selected_boot" >/dev/null \
-        || error "Failed to set BootNext to $selected_boot."
+    # A supporting loader can also reselect the exact entry used for this boot.
+    if [[ "$selected_boot" == "$current_boot" &&
+        -e /sys/firmware/efi/efivars/LoaderEntrySelected-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f ]] &&
+        command -v bootctl >/dev/null 2>&1; then
+        if ! bootctl set-oneshot @current >/dev/null; then
+            printf 'Warning: The EFI entry is set, but the current boot loader entry could not be selected.\n' >&2
+        fi
+    fi
 
-    printf 'BootNext set to %s. Rebooting now.\n' "$selected_boot"
-    systemctl reboot || error 'BootNext was set, but system reboot failed.'
+    printf 'BootNext: %s\n' "$saved_next"
 }
-
-require_commands
-check_uefi
 
 case "$MODE" in
     list-ui)
         (( $# == 1 )) || error "Usage: $SCRIPT_NAME list-ui"
+        require_commands
+        check_uefi
         load_entries
         print_ui_list
         ;;
 
+    authorize-ui)
+        (( $# == 2 )) || error "Usage: $SCRIPT_NAME authorize-ui BOOT_ID"
+        [[ "$2" =~ ^[[:xdigit:]]{4}$ ]] || error 'Invalid EFI boot ID.'
+        export PATH="/run/wrappers/bin:$PATH"
+        command -v pkexec >/dev/null 2>&1 || error 'Required command not found: pkexec.'
+        exec pkexec "$BASH" "${BASH_SOURCE[0]}" set-ui "$2"
+        ;;
+
+    set-ui)
+        (( $# == 2 )) || error "Usage: $SCRIPT_NAME set-ui BOOT_ID"
+        set_next_as_root "$2"
+        ;;
+
     set-reboot-root)
         (( $# == 2 )) || error "Usage: $SCRIPT_NAME set-reboot-root BOOT_ID"
-        set_next_and_reboot_as_root "$2"
+        set_next_as_root "$2"
+        printf 'Rebooting now.\n'
+        systemctl reboot || error 'BootNext was set, but system reboot failed.'
         ;;
 
     normal|detail)
         (( $# <= 1 )) || error "Usage: $SCRIPT_NAME [detail]"
+        require_commands
+        check_uefi
         load_entries
         print_terminal_list "$MODE"
 
@@ -249,6 +296,6 @@ case "$MODE" in
         ;;
 
     *)
-        error "Usage: $SCRIPT_NAME [detail|list-ui|set-reboot-root BOOT_ID]"
+        error "Usage: $SCRIPT_NAME [detail|list-ui|authorize-ui BOOT_ID|set-ui BOOT_ID|set-reboot-root BOOT_ID]"
         ;;
 esac

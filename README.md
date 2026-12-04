@@ -19,6 +19,18 @@ qs -p /path/to/quickshell-source
 The existing Launcher, Clipboard and boot menu entry points continue to use the
 same commands. Keep the executable permissions on the scripts in `scripts/`.
 
+Clipboard **Show more** loads up to ten older entries below the current list
+and keeps the viewport in place. New copies appear at the top when the
+clipboard history is reopened.
+
+In Launcher, type `>` to access **Next Boot** and **Logout**. Next Boot
+accepts the current EFI entry, verifies the one-time firmware selection, and
+asks separately before restarting. On a compatible boot loader, the launcher
+also asks `bootctl` to select the exact current boot loader entry. The menu
+uses `efibootmgr`, `lsblk`, `jq`, `pkexec`, and a working Polkit agent.
+Logout uses `hyprshutdown` when available and falls back to the Hyprland IPC
+dispatcher. It closes the graphical session after confirmation.
+
 ## Edge hover
 
 The targets are four logical pixels high. Rest the mouse at the edge briefly

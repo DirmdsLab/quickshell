@@ -12,6 +12,7 @@ Item {
     property real originX: width / 2
     readonly property real transitionProgress: panelTransition.progress
     readonly property bool modalInteraction: confirmationPopup.visible || bootNextAuthorizing
+        || bootNextRestartConfirmationPending
 
     property var pendingCommand: null
     property int confirmationSeconds: 15
@@ -30,12 +31,6 @@ Item {
     property string bootNextStderr: ""
     property string bootNextOperation: ""
     property string bootNextScriptPath: Quickshell.shellDir + "/scripts/os/bootnext.sh"
-    property string envExecutable: "/usr/bin/env"
-    property string pkexecExecutable: "/run/wrappers/bin/pkexec"
-    property string shellPath: String(
-        Quickshell.env("PATH")
-        || "/run/current-system/sw/bin:/run/wrappers/bin:/usr/bin:/bin"
-    )
 
     property bool commandMode: search.text.trim().startsWith(">")
 
@@ -310,7 +305,7 @@ Item {
     }
 
     function requestRestartConfirmation(entry) {
-        if (!entry)
+        if (!entry || !root.open)
             return
 
         root.bootNextAuthorizing = false
@@ -336,7 +331,6 @@ Item {
 
         restartConfirmationDelay.stop()
         root.bootNextRestartConfirmationPending = false
-        root.open = true
         confirmationPopup.open()
         confirmationTimer.restart()
     }
@@ -351,7 +345,6 @@ Item {
         root.bootNextError = String(message || "Failed to set or verify the next boot entry.")
         root.bootNextMode = true
         root.bootNextLoading = false
-        root.open = true
         root.pendingCommand = null
         confirmationTimer.stop()
         if (confirmationPopup.visible)
@@ -364,6 +357,9 @@ Item {
     }
 
     function requestBootNextMenu() {
+        if (bootNextProcess.running || root.bootNextOperation)
+            return
+
         root.bootNextMode = true
         root.bootNextEntries = []
         root.bootNextLoading = true
@@ -374,7 +370,6 @@ Item {
         root.open = true
 
         bootNextProcess.exec([
-            root.envExecutable,
             "bash",
             root.bootNextScriptPath,
             "list-ui"
@@ -533,6 +528,8 @@ Item {
             root.bootNextApplied = true
             root.bootNextSelectedId = expectedId
             root.bootNextError = ""
+            if (root.bootNextStderr)
+                console.warn("Next Boot:", root.bootNextStderr)
             root.requestRestartConfirmation(root.bootNextPendingEntry)
             return
         }
@@ -541,6 +538,9 @@ Item {
     }
 
     function executeBootNext(entry) {
+        if (bootNextProcess.running || root.bootNextOperation)
+            return
+
         if (!entry || !/^[0-9A-F]{4}$/.test(String(entry.bootId || ""))) {
             root.showBootNextFailure("Invalid EFI boot entry selection.")
             return
@@ -554,21 +554,11 @@ Item {
         root.bootNextStderr = ""
         root.bootNextVerifyOutput = ""
 
-        // Release the launcher focus grab so the Polkit agent can receive keyboard input.
-        root.hide()
-
-        // Set BootNext and read it back in the same privileged process.
+        // The overlay releases input while authorization is active.
         bootNextProcess.exec([
-            root.pkexecExecutable,
-            root.envExecutable,
-            "PATH=" + root.shellPath,
             "bash",
-            "-c",
-            "set -euo pipefail; "
-                + "export PATH=/run/current-system/sw/bin:/run/wrappers/bin:/usr/bin:/bin; "
-                + "command -v efibootmgr >/dev/null; "
-                + "efibootmgr --bootnext \"$1\"; efibootmgr --verbose",
-            "bootnext",
+            root.bootNextScriptPath,
+            "authorize-ui",
             String(entry.bootId).toUpperCase()
         ])
     }
@@ -686,9 +676,8 @@ Item {
 
            case "logout":
                Quickshell.execDetached([
-                   "hyprctl",
-                   "dispatch",
-                   "exit"
+                   "bash",
+                   Quickshell.shellPath("scripts/os/logout.sh")
                ])
                break
 
@@ -932,7 +921,7 @@ Item {
             id: launcherPanelBackground
 
             anchors.fill: parent
-            visible: !confirmationPopup.visible && !root.bootNextAuthorizing
+            visible: !root.modalInteraction
 
             readonly property real sideCurve: 28
             readonly property real edgeBleed: 2
@@ -1017,7 +1006,7 @@ Item {
             id: content
             z: 1
 
-            visible: !confirmationPopup.visible && !root.bootNextAuthorizing
+            visible: !root.modalInteraction
 
             x: 18
             y: 18
