@@ -20,6 +20,7 @@ FloatingWindow {
         { key: "network", title: "Network & internet", glyph: "wifi", tags: "wifi ethernet hotspot vpn airplane navbar speed mbps mb/s upload download" },
         { key: "bluetooth", title: "Bluetooth", glyph: "bluetooth", tags: "connected devices pair scan" },
         { key: "sound", title: "Sound", glyph: "volume", tags: "volume audio mute microphone output speakers media artwork image gif" },
+        { key: "lyrics", title: "Lyrics", glyph: "lyrics", tags: "media song timing delay style text size follow spectrum visualizer" },
         { key: "notifications", title: "Notifications", glyph: "bell", tags: "history do not disturb apps alerts" },
         { key: "apps", title: "Apps & permissions", glyph: "apps", tags: "default browser apps flatpak privacy" },
         { key: "system", title: "System", glyph: "system", tags: "profile avatar photo hardware specs cpu gpu ram battery storage lock locale time updates about version" }
@@ -195,6 +196,7 @@ FloatingWindow {
                         case "network": return networkPage
                         case "bluetooth": return bluetoothPage
                         case "sound": return soundPage
+                        case "lyrics": return lyricsPage
                         case "notifications": return notificationsPage
                         case "apps": return appsPage
                         case "system": return systemPage
@@ -404,6 +406,11 @@ FloatingWindow {
     Component {
         id: bluetoothPage
         BluetoothSettings {}
+    }
+
+    Component {
+        id: lyricsPage
+        LyricsPreferences {}
     }
 
     Component {

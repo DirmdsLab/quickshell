@@ -109,8 +109,12 @@ Notifications on that monitor appear below the panel while it is visible.
   that version. Timed lyrics follow the player's position when it is available.
   **Follow** toggles automatic scrolling. Plain lyrics remain readable when a
   match has no timestamps. LRCLIB receives the track search or the terms you
-  enter while the window is open. Selected matches are kept for the current
-  shell session.
+  enter while the window is open. Media extensions such as `.mp4`, `.mkv`, and
+  `.mp3` are removed from automatic and manual searches. The download arrow
+  saves the selected lyrics locally. Playing another file with the same title
+  reuses that copy, including after a shell restart. Manual search still lets
+  you pick and save a different version. Downloaded lyrics live under
+  `$XDG_CACHE_HOME/quickshell/by-shell/<shell-id>/lyrics/` (normally in `~/.cache`).
 
   The Lyrics window uses the same spectrum artwork setting. It centers the
   original proportions in a square, preserves GIF transparency, and rounds
@@ -118,6 +122,13 @@ Notifications on that monitor appear below the panel while it is visible.
   minimized or closed, or when the audio output is silent. Click **Lyrics**
   again to activate the same window. Edge hover stays available while the
   window is open.
+
+  The audio visualizer sits below the playback controls along the bottom edge.
+  Open **Settings → Lyrics** or click the gear in the Lyrics window to adjust
+  the delay (−10,000 to +10,000 ms), text style, text size (12–36 px),
+  auto-follow, and visualizer. Positive delay shows lines later and negative
+  delay shows them earlier. The **Reset** button restores those settings.
+  Preferences are saved in `config-user.json`.
 - **Performance** shows CPU and GPU usage and temperature, VRAM usage and
   capacity, RAM, and root filesystem (`/`) usage. GPU percentages show the
   latest reading while the rings animate. The adapter name appears above the

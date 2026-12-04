@@ -33,6 +33,17 @@ Item {
     property string profilePhotoError: ""
     property string spectrumArtworkMode: "source"
     property string spectrumArtwork: ""
+    readonly property var lyricsDefaults: Object.freeze({ lyricsDelayMs: 0, lyricsStyle: "highlight",
+        lyricsTextSize: 17, lyricsAutoFollow: true, lyricsVisualizer: true })
+    readonly property var lyricsStyles: ["highlight", "spotlight", "plain"]
+    readonly property int lyricsDelayLimitMs: 10000
+    readonly property int lyricsMinimumTextSize: 12
+    readonly property int lyricsMaximumTextSize: 36
+    property int lyricsDelayMs: lyricsDefaults.lyricsDelayMs
+    property string lyricsStyle: lyricsDefaults.lyricsStyle
+    property int lyricsTextSize: lyricsDefaults.lyricsTextSize
+    property bool lyricsAutoFollow: lyricsDefaults.lyricsAutoFollow
+    property bool lyricsVisualizer: lyricsDefaults.lyricsVisualizer
     property var storedConfig: ({})
     property bool writableConfig: false
     property bool savingConfig: false
@@ -79,7 +90,12 @@ Item {
             hasProfilePhoto: hasProfilePhoto,
             profilePhotoInAssets: profilePhotoInAssets,
             spectrumArtworkMode: spectrumArtworkMode,
-            spectrumArtwork: spectrumArtwork
+            spectrumArtwork: spectrumArtwork,
+            lyricsDelayMs: lyricsDelayMs,
+            lyricsStyle: lyricsStyle,
+            lyricsTextSize: lyricsTextSize,
+            lyricsAutoFollow: lyricsAutoFollow,
+            lyricsVisualizer: lyricsVisualizer
         })
         const serialized = JSON.stringify(next, null, 2) + "\n"
         if (file.text() === serialized)
@@ -92,6 +108,12 @@ Item {
     function reportConfigError(message) {
         saveError = message
         console.warn(saveError)
+    }
+
+    function resetLyrics() {
+        for (const [key, value] of Object.entries(lyricsDefaults))
+            root[key] = value
+        queueSave()
     }
 
     function setWorkspaceOpacity(value) {
@@ -260,6 +282,20 @@ Item {
             if (typeof saved.spectrumArtwork === "string" && saved.spectrumArtwork.startsWith("file:///"))
                 spectrumArtwork = saved.spectrumArtwork
             spectrumArtworkMode = saved.spectrumArtworkMode === "custom" && !!spectrumArtwork ? "custom" : "source"
+            if (Number.isFinite(saved.lyricsDelayMs)) {
+                lyricsDelayMs = Math.max(-lyricsDelayLimitMs,
+                    Math.min(lyricsDelayLimitMs, Math.round(saved.lyricsDelayMs)))
+            }
+            if (lyricsStyles.includes(saved.lyricsStyle))
+                lyricsStyle = saved.lyricsStyle
+            if (Number.isFinite(saved.lyricsTextSize)) {
+                lyricsTextSize = Math.max(lyricsMinimumTextSize,
+                    Math.min(lyricsMaximumTextSize, Math.round(saved.lyricsTextSize)))
+            }
+            if (typeof saved.lyricsAutoFollow === "boolean")
+                lyricsAutoFollow = saved.lyricsAutoFollow
+            if (typeof saved.lyricsVisualizer === "boolean")
+                lyricsVisualizer = saved.lyricsVisualizer
             if (timeoutOptions.includes(saved.screenTimeout))
                 screenTimeout = saved.screenTimeout
             networkSpeedUnit = saved.networkSpeedUnit === "MB/s" ? "MB/s" : "Mbps"

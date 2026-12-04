@@ -1,8 +1,17 @@
 .pragma library
 
+function stripMediaExtension(value) {
+    return String(value || "").trim().replace(/\.(?:mp4|m4v|mkv|webm|mov|avi|wmv|mpg|mpeg|ts|m2ts|3gp|flv|ogv|mp3|m4a|flac|wav|aac|ogg|oga|opus|wma|aiff?|alac|ape|mka|ac3)\s*$/i, "").trim()
+}
+
+function titleKey(title) {
+    return stripMediaExtension(title).normalize("NFKC").replace(/\s+/g, " ").toLowerCase()
+}
+
 function trackDetails(title, artist) {
-    let track = String(title || "").trim()
-        .replace(/\s*[\[(](?:(?:official\s+)?(?:music\s+video|lyric[s]?\s+video|video|audio)|lyrics)[\])]/gi, "").trim()
+    let track = stripMediaExtension(title)
+        .replace(/\s*[\[(](?:(?:official\s+)?(?:music\s+video|lyric[s]?\s+video|video|audio)|lyrics)[\])]/gi, "")
+    track = stripMediaExtension(track)
     let performer = String(artist || "").trim()
     const separator = track.indexOf(" - ")
     if (!performer && separator > 0) {
@@ -13,18 +22,24 @@ function trackDetails(title, artist) {
 }
 
 function lookupKey(details, album) {
-    return JSON.stringify([details.title, details.artist, album || ""])
+    return JSON.stringify([titleKey(details.title), details.artist, album || ""])
+}
+
+function hasLyrics(record) {
+    return !!record && (record.instrumental === true
+        || (typeof record.syncedLyrics === "string" && !!record.syncedLyrics.trim())
+        || (typeof record.plainLyrics === "string" && !!record.plainLyrics.trim()))
 }
 
 function bestMatch(records, details, album, duration) {
-    const normalizedTitle = trackDetails(details.title, details.artist).title.toLowerCase()
+    const normalizedTitle = titleKey(details.title)
     const normalizedArtist = details.artist.toLowerCase()
     const normalizedAlbum = String(album || "").trim().toLowerCase()
     let chosen = null
     let best = -1
 
     for (const record of records) {
-        if (String(record.trackName || record.name || "").trim().toLowerCase() !== normalizedTitle)
+        if (titleKey(record.trackName || record.name) !== normalizedTitle)
             continue
         if (normalizedArtist && String(record.artistName || "").trim().toLowerCase() !== normalizedArtist)
             continue

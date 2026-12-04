@@ -183,7 +183,7 @@ GridLayout {
     }
 
     Timer {
-        interval: 250
+        interval: root.lyricsView ? 100 : 250
         running: root.active && !!root.player?.isPlaying
         repeat: true
         triggeredOnStart: true
@@ -214,7 +214,7 @@ GridLayout {
         id: spectrum
         command: ["bash", "-c", 'command -v cava >/dev/null 2>&1 || exit 0; exec cava -p "$1"',
             "dashboard-audio", Quickshell.shellPath("scripts/dashboard-cava.conf")]
-        running: root.active
+        running: root.active && (!root.lyricsView || Preferences.lyricsVisualizer)
         stdout: SplitParser {
             onRead: line => {
                 if (!root.active)
@@ -496,34 +496,6 @@ GridLayout {
                 ToolTip.delay: 600
                 ToolTip.visible: lyricsButton.hovered
                 onClicked: root.lyricsRequested(root.sourceId, root.player?.dbusName || "")
-            }
-        }
-
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 24
-            visible: root.lyricsView && root.showSpectrum
-            spacing: 3
-
-            Repeater {
-                model: 32
-                delegate: Item {
-                    id: band
-                    required property int index
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    readonly property real level: Math.max(0, Math.min(1, (root.bands[index] || 0) / 100))
-
-                    Rectangle {
-                        anchors.bottom: parent.bottom
-                        width: parent.width
-                        height: 2 + (parent.height - 2) * band.level
-                        radius: width / 2
-                        color: band.level > 0 ? Theme.primary : Theme.outlineVariant
-                        opacity: 0.55
-                        Behavior on height { NumberAnimation { duration: 65 } }
-                    }
-                }
             }
         }
 

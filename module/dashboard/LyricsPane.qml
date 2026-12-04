@@ -15,21 +15,27 @@ ColumnLayout {
     required property real positionSeconds
     required property real duration
     required property var requestState
+    required property LyricsCache cache
     property var request: null
     property var results: []
     property var selectedRecord: null
+    property var savedRecord: null
     property bool picking: false
     property bool resumeLookup: false
-    property bool autoScroll: true
+    property bool autoScroll: Preferences.lyricsAutoFollow
     property string message: ""
     property string lastTrack: ""
 
     readonly property var details: Lyrics.trackDetails(player?.trackTitle, player?.trackArtist)
     readonly property string lookupKey: Lyrics.lookupKey(details, player?.trackAlbum)
+    readonly property string cacheKey: Lyrics.titleKey(details.title || selectedRecord?.trackName || selectedRecord?.name)
+    readonly property bool alreadySaved: !!selectedRecord && !!savedRecord && selectedRecord.id === savedRecord.id
+        && selectedRecord.syncedLyrics === savedRecord.syncedLyrics && selectedRecord.plainLyrics === savedRecord.plainLyrics
     readonly property string trackSignature: JSON.stringify([player?.dbusName, player?.uniqueId, lookupKey])
     readonly property var lyrics: Lyrics.parse(selectedRecord)
+    readonly property string style: Preferences.lyricsStyle
     readonly property int highlightedLine: lyrics.timed && player?.positionSupported
-        ? Lyrics.lineAt(lyrics.lines, positionSeconds) : -1
+        ? Lyrics.lineAt(lyrics.lines, positionSeconds - Preferences.lyricsDelayMs / 1000) : -1
 
     spacing: 9
 
@@ -53,13 +59,15 @@ ColumnLayout {
         results = []
         selectedRecord = null
         picking = false
-        autoScroll = true
+        autoScroll = Preferences.lyricsAutoFollow
         query.text = [details.artist, details.title].filter(Boolean).join(" ")
         if (!details.title) {
             message = "Play a track or search for lyrics."
             return
         }
-        if (requestState.matches.has(lookupKey)) {
+        if (savedRecord) {
+            select(savedRecord, false)
+        } else if (requestState.matches.has(lookupKey)) {
             select(requestState.matches.get(lookupKey), false)
         } else {
             message = "Looking for lyrics…"
@@ -70,7 +78,7 @@ ColumnLayout {
     function select(record, remember) {
         selectedRecord = record
         picking = false
-        autoScroll = true
+        autoScroll = Preferences.lyricsAutoFollow
         message = record.instrumental ? "Instrumental track." : ""
         if (remember && details.title) {
             const cache = requestState.matches
@@ -90,9 +98,10 @@ ColumnLayout {
     }
 
     function search(automatic) {
-        const terms = query.text.trim()
+        const terms = Lyrics.stripMediaExtension(query.text)
         if (!active || !terms)
             return
+        query.text = terms
         lookup.stop()
         cancelRequest()
         resumeLookup = false
@@ -141,7 +150,7 @@ ColumnLayout {
                 return
             }
 
-            root.results = records.filter(record => record && (record.syncedLyrics || record.plainLyrics || record.instrumental))
+            root.results = records.filter(record => Lyrics.hasLyrics(record))
             if (!root.results.length) {
                 root.message = "No matches. Try a different title or artist."
                 return
@@ -157,7 +166,7 @@ ColumnLayout {
 
         try {
             xhr.open("GET", "https://lrclib.net/api/search?q=" + encodeURIComponent(terms.slice(0, 240)))
-            xhr.setRequestHeader("Lrclib-Client", "UwU Shell v32 (Quickshell 0.3.2; https://quickshell.org/)")
+            xhr.setRequestHeader("Lrclib-Client", "UwU Shell v33 (Quickshell 0.3.2; https://quickshell.org/)")
             xhr.setRequestHeader("Accept", "application/json")
             timeout.restart()
             xhr.send()
@@ -173,7 +182,9 @@ ColumnLayout {
     }
 
     onTrackSignatureChanged: Qt.callLater(root.prepareTrack)
-    onHighlightedLineChanged: if (autoScroll && !picking && highlightedLine >= 0) Qt.callLater(root.centerCurrentLine)
+    onCacheKeyChanged: savedRecord = cache?.read(cacheKey) ?? null
+    onHighlightedLineChanged: if (autoScroll && !picking) Qt.callLater(root.centerCurrentLine)
+    onVisibleChanged: if (visible && autoScroll) Qt.callLater(root.centerCurrentLine)
     onActiveChanged: {
         if (active) {
             if (trackSignature !== lastTrack)
@@ -189,11 +200,39 @@ ColumnLayout {
         }
     }
 
-    Component.onCompleted: Qt.callLater(root.prepareTrack)
+    Component.onCompleted: {
+        if (cacheKey && !savedRecord)
+            savedRecord = cache.read(cacheKey)
+        Qt.callLater(root.prepareTrack)
+    }
     Component.onDestruction: {
         if (request) {
             request.onreadystatechange = null
             request.abort()
+        }
+    }
+
+    Connections {
+        target: Preferences
+        function onLyricsAutoFollowChanged() {
+            root.autoScroll = Preferences.lyricsAutoFollow
+            if (root.autoScroll)
+                Qt.callLater(root.centerCurrentLine)
+        }
+        function onLyricsTextSizeChanged() {
+            if (root.autoScroll)
+                Qt.callLater(root.centerCurrentLine)
+        }
+    }
+
+    Connections {
+        target: root.cache
+        function onSaveFailed(key) {
+            if (key === root.cacheKey)
+                root.message = "Could not save lyrics to the cache."
+        }
+        function onRevisionChanged() {
+            root.savedRecord = root.cache.read(root.cacheKey)
         }
     }
 
@@ -234,6 +273,23 @@ ColumnLayout {
             tonal: true
             enabled: query.text.trim().length > 0 && !root.request
             onClicked: root.search(false)
+        }
+
+        MaterialIconButton {
+            id: download
+            glyph: root.alreadySaved ? "check" : "download"
+            label: root.alreadySaved ? "Saved in cache" : root.cache.saving ? "Saving lyrics" : "Download lyrics"
+            tonal: true
+            selected: root.alreadySaved
+            enabled: !!root.selectedRecord && !!root.cacheKey && !root.picking && !root.alreadySaved && !root.cache.saving
+            ToolTip.text: download.label
+            ToolTip.delay: 400
+            ToolTip.visible: download.hovered
+            onClicked: {
+                if (root.message === "Could not save lyrics to the cache.")
+                    root.message = ""
+                root.cache.save(root.cacheKey, root.selectedRecord)
+            }
         }
     }
 
@@ -364,7 +420,7 @@ ColumnLayout {
 
                 Rectangle {
                     anchors.fill: parent
-                    visible: lyric.highlighted
+                    visible: lyric.highlighted && root.style === "highlight"
                     radius: 12
                     color: Theme.primaryContainer
                 }
@@ -377,9 +433,14 @@ ColumnLayout {
                     text: lyric.modelData.words
                     textFormat: Text.PlainText
                     wrapMode: Text.Wrap
-                    color: lyric.highlighted ? Theme.primaryContainerText : Theme.surfaceText
-                    font.pixelSize: 17
-                    font.weight: lyric.highlighted ? Font.DemiBold : Font.Normal
+                    color: {
+                        if (root.style === "spotlight" && root.lyrics.timed && root.highlightedLine >= 0)
+                            return lyric.highlighted ? Theme.primary : Theme.surfaceVariantText
+                        return lyric.highlighted && root.style === "highlight"
+                            ? Theme.primaryContainerText : Theme.surfaceText
+                    }
+                    font.pixelSize: Preferences.lyricsTextSize
+                    font.weight: lyric.highlighted && root.style !== "plain" ? Font.DemiBold : Font.Normal
                 }
             }
         }
