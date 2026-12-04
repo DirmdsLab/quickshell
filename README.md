@@ -97,14 +97,10 @@ Notifications on that monitor appear below the panel while it is visible.
   The seek bar sends its command after the drag ends. In **Settings → Sound →
   Spectrum artwork**, **From source** uses the selected player's album art or
   app icon. **Custom file** uses your own image or GIF in the visualizer, and
-  **Replace** changes the file. Choose **Media illustration** separately for the
-  optional image or GIF beside the controls. Both file settings keep the
-  original files at their chosen locations.
-  GIFs loop while the Media tab is open and sound is detected, then pause when
-  the output goes quiet. Install CAVA with PipeWire input for signal detection
-  and the live spectrum. On NixOS, add `pkgs.cava` to
-  `environment.systemPackages`. Without CAVA frames, the animation follows
-  active PipeWire output streams, or MPRIS playback when PipeWire is unavailable.
+  **Replace** changes the file. The original file stays at its chosen location.
+  GIF artwork loops as long as the Media tab is visible, including during
+  silence. Install CAVA with PipeWire input for the live spectrum. On NixOS,
+  add `pkgs.cava` to `environment.systemPackages`.
 - **Performance** shows CPU and GPU usage and temperature, plus RAM and root
   filesystem (`/`) usage, capacity, and percentages. The meters animate from
   zero to the first reading and ease between subsequent readings. CPU usage is

@@ -7,7 +7,6 @@ import QtQuick.Effects
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Mpris
-import Quickshell.Services.Pipewire
 import "../../core"
 import "../../ui"
 
@@ -21,7 +20,6 @@ GridLayout {
     property string autoSourceId: ""
     property var previousPlaying: []
     readonly property bool wide: width >= 515
-    readonly property bool hasArtwork: !!Preferences.mediaArtwork
     readonly property url coverSource: Preferences.spectrumArtworkMode === "custom" && Preferences.spectrumArtwork
         ? Preferences.spectrumArtwork : player?.trackArtUrl || ""
     readonly property var players: {
@@ -59,24 +57,15 @@ GridLayout {
         ? Math.max(0, player.length) : 0
     readonly property bool canScrub: duration > 0 && !!player?.canSeek && !!player?.positionSupported
     readonly property bool canPlayOrPause: !!player && (player.isPlaying ? player.canPause : player.canPlay)
-    readonly property bool outputStreamActive: {
-        for (const group of outputLinks.linkGroups) {
-            if (group?.state === PwLinkState.Active && group.source?.isStream && group.source.audio)
-                return true
-        }
-        return false
-    }
-    readonly property bool audible: root.active && !SystemState.muted && (!SystemState.sink || SystemState.volume > 0)
-        && (spectrumReady ? audioHold.running
-            : SystemState.sink && Pipewire.ready ? outputStreamActive : playingSources.length > 0)
     property real elapsed: 0
     property real pendingSeek: -1
     property string seekSource: ""
     property var seekTrack: null
-    readonly property bool spectrumReady: spectrumFrames.running
+    readonly property bool showSpectrum: root.active && spectrumFrames.running
+        && !SystemState.muted && (!SystemState.sink || SystemState.volume > 0)
     property var bands: []
 
-    columns: wide ? (hasArtwork ? 3 : 2) : 1
+    columns: wide ? 2 : 1
     columnSpacing: 12
     rowSpacing: 12
 
@@ -179,7 +168,6 @@ GridLayout {
     function resetSpectrum() {
         bands = []
         spectrumFrames.stop()
-        audioHold.stop()
     }
 
     Timer {
@@ -190,18 +178,8 @@ GridLayout {
         onTriggered: root.updatePosition()
     }
 
-    Timer { id: audioHold; interval: 350 }
     Timer { id: spectrumFrames; interval: 1000 }
     Timer { id: seekDelay; interval: 85; onTriggered: root.commitSeek() }
-
-    PwNodeLinkTracker {
-        id: outputLinks
-        node: root.active ? SystemState.sink : null
-    }
-
-    PwObjectTracker {
-        objects: outputLinks.linkGroups
-    }
 
     Process {
         id: spectrum
@@ -216,8 +194,6 @@ GridLayout {
                 if (values.length !== 32 || values.some(value => !Number.isFinite(value)))
                     return
                 root.bands = values
-                if (values.some(value => value > 0))
-                    audioHold.restart()
                 spectrumFrames.restart()
             }
         }
@@ -297,7 +273,7 @@ GridLayout {
                     required property int index
                     anchors.fill: parent
                     rotation: index * 360 / 32
-                    readonly property real value: root.spectrumReady && root.audible
+                    readonly property real value: root.showSpectrum
                         ? Math.max(0, Math.min(1, (root.bands[index] || 0) / 100)) : 0
 
                     Rectangle {
@@ -350,9 +326,6 @@ GridLayout {
                     id: albumArt
                     anchors.fill: parent
                     source: root.coverSource
-                    animate: root.audible
-                    decodeSize: Qt.size(280, 280)
-                    fillMode: Image.PreserveAspectCrop
                     layer.enabled: true
                     layer.effect: MultiEffect {
                         maskEnabled: true
@@ -493,19 +466,4 @@ GridLayout {
         }
     }
 
-    Item {
-        id: artwork
-        visible: root.hasArtwork
-        Layout.fillWidth: true
-        Layout.minimumWidth: 0
-        Layout.preferredWidth: 156
-        Layout.preferredHeight: root.wide ? 218 : 152
-
-        MediaArtwork {
-            anchors.fill: parent
-            anchors.margins: 5
-            source: Preferences.mediaArtwork
-            animate: root.audible
-        }
-    }
 }

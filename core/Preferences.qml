@@ -26,7 +26,6 @@ Item {
     property bool hasProfilePhoto: false
     property int profilePhotoRevision: 0
     property string profilePhotoError: ""
-    property string mediaArtwork: ""
     property string spectrumArtworkMode: "source"
     property string spectrumArtwork: ""
     property var storedConfig: ({})
@@ -70,7 +69,6 @@ Item {
             screenTimeout: screenTimeout,
             mutedApps: mutedApps,
             hasProfilePhoto: hasProfilePhoto,
-            mediaArtwork: mediaArtwork,
             spectrumArtworkMode: spectrumArtworkMode,
             spectrumArtwork: spectrumArtwork
         })
@@ -207,8 +205,6 @@ Item {
                 keepHistory = saved.keepHistory
             notificationSound = saved.notificationSound === true
             hasProfilePhoto = saved.hasProfilePhoto === true
-            if (typeof saved.mediaArtwork === "string" && saved.mediaArtwork.startsWith("file:///"))
-                mediaArtwork = saved.mediaArtwork
             if (typeof saved.spectrumArtwork === "string" && saved.spectrumArtwork.startsWith("file:///"))
                 spectrumArtwork = saved.spectrumArtwork
             spectrumArtworkMode = saved.spectrumArtworkMode === "custom" && !!spectrumArtwork ? "custom" : "source"
