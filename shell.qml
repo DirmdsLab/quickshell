@@ -138,6 +138,13 @@ ShellRoot {
         function close(): void { if (root.commandOverlay) root.commandOverlay.closeMenu("edgelevels") }
     }
 
+    IpcHandler {
+        target: "tray"
+        function toggle(): void { if (root.commandOverlay) root.commandOverlay.toggleMenu("tray") }
+        function open(): void { if (root.commandOverlay) root.commandOverlay.openMenu("tray", false) }
+        function close(): void { if (root.commandOverlay) root.commandOverlay.closeMenu("tray") }
+    }
+
     Variants {
         id: overlays
         model: Quickshell.screens

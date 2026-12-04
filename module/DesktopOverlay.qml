@@ -12,6 +12,7 @@ import "quicksettings"
 import "navbar"
 import "workspaces"
 import "dashboard"
+import "tray"
 
 PanelWindow {
     id: root
@@ -44,6 +45,7 @@ PanelWindow {
         case "navbar": return navbar.hovered || navbarEdge.hovered
         case "dashboard": return dashboard.hovered || dashboardEdge.hovered || notificationHovered
         case "edgelevels": return edgeLevels.hovered || edgeLevels.adjusting || levelsEdge.hovered
+        case "tray": return tray.hovered || trayEdge.hovered
         default: return false
         }
     }
@@ -61,6 +63,7 @@ PanelWindow {
     color: "transparent"
     visible: Preferences.edgeHover || !!menu || launcher.visible || clipboard.visible
         || quicksettings.visible || navbar.visible || workspaces.visible || dashboard.visible || edgeLevels.visible
+        || tray.visible
 
     function itemFor(name) {
         switch (name) {
@@ -71,6 +74,7 @@ PanelWindow {
         case "workspaces": return workspaces
         case "dashboard": return dashboard
         case "edgelevels": return edgeLevels
+        case "tray": return tray
         default: return null
         }
     }
@@ -276,6 +280,12 @@ PanelWindow {
             height: quickEdge.height
         }
         Region {
+            x: Math.round(trayEdge.x)
+            y: Math.round(trayEdge.y)
+            width: root.edgesEnabled ? Math.round(trayEdge.width) : 0
+            height: trayEdge.height
+        }
+        Region {
             x: Math.round(navbarEdge.x)
             y: Math.round(navbarEdge.y)
             width: root.edgesEnabled ? Math.round(navbarEdge.width) : 0
@@ -313,6 +323,13 @@ PanelWindow {
             topLeftRadius: quicksettings.cornerRadius
         }
         Region {
+            x: Math.round(tray.x)
+            y: Math.round(tray.y)
+            width: tray.open ? Math.round(tray.width) : 0
+            height: tray.open ? Math.round(tray.height) : 0
+            topRightRadius: tray.cornerRadius
+        }
+        Region {
             x: Math.round(navbar.x)
             y: Math.round(navbar.y)
             width: navbar.open ? Math.round(navbar.width) : 0
@@ -324,8 +341,8 @@ PanelWindow {
             y: Math.round(dashboard.y)
             width: dashboard.open ? Math.round(dashboard.width) : 0
             height: dashboard.open ? Math.round(dashboard.height) : 0
-            bottomLeftRadius: 28
-            bottomRightRadius: 28
+            bottomLeftRadius: dashboard.cornerRadius
+            bottomRightRadius: dashboard.cornerRadius
         }
         Region {
             x: Math.round(edgeLevels.x)
@@ -388,6 +405,12 @@ PanelWindow {
         originX: quickEdge.x + quickEdge.width / 2 - quicksettings.x
         onOpenChanged: if (!open) root.menuClosed("quicksettings")
         onSettingsRequested: root.settingsRequested("")
+    }
+
+    TrayPanel {
+        id: tray
+        originX: trayEdge.x + trayEdge.width / 2 - tray.x
+        onOpenChanged: if (!open) root.menuClosed("tray")
     }
 
     Navbar {
@@ -464,6 +487,16 @@ PanelWindow {
         height: 4
         available: root.edgesEnabled
         onEntered: root.openMenu("quicksettings", true)
+    }
+
+    EdgeTrigger {
+        id: trayEdge
+        anchors.bottom: parent.bottom
+        anchors.left: parent.left
+        width: Math.min(152, parent.width / 4)
+        height: 4
+        available: root.edgesEnabled
+        onEntered: root.openMenu("tray", true)
     }
 
     EdgeTrigger {

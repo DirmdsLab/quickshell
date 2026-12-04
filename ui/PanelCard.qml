@@ -9,8 +9,10 @@ FocusScope {
     property real originX: width / 2
     property bool attachToBottom: false
     property bool attachToLeft: false
+    property bool centeredOnEdge: false
     readonly property int cornerRadius: 27
     readonly property int edgeCurve: 18
+    readonly property bool mirrorFrame: attachToLeft && !centeredOnEdge
     readonly property bool hovered: pointer.hovered
 
     visible: open || transition.progress > 0
@@ -24,23 +26,24 @@ FocusScope {
     }
 
     property EdgePanelTransition transition: EdgePanelTransition {
+        id: panelTransition
         parent: root
         open: root.open
         originX: root.originX
         fromBottom: root.attachToBottom
-        pinToCorner: true
-        attachToLeft: root.attachToLeft
-        leftBleed: root.attachToLeft ? 2 : root.edgeCurve
-        rightBleed: root.attachToLeft ? root.edgeCurve : 2
+        pinToCorner: !root.centeredOnEdge
+        attachToLeft: root.mirrorFrame
+        leftBleed: root.mirrorFrame ? 2 : root.edgeCurve
+        rightBleed: root.mirrorFrame || root.centeredOnEdge ? root.edgeCurve : 2
         topBleed: root.edgeCurve
         bottomBleed: root.edgeCurve
 
         Canvas {
             id: background
 
-            x: root.attachToLeft ? -2 : -root.edgeCurve
+            x: -panelTransition.leftBleed
             y: -root.edgeCurve
-            width: root.width + root.edgeCurve + 2
+            width: root.width + panelTransition.leftBleed + panelTransition.rightBleed
             height: root.height + 2 * root.edgeCurve
             antialiasing: true
 
@@ -50,6 +53,13 @@ FocusScope {
             Connections {
                 target: Theme
                 function onDarkChanged() { background.requestPaint() }
+            }
+
+            Connections {
+                target: root
+                function onCenteredOnEdgeChanged() { background.requestPaint() }
+                function onMirrorFrameChanged() { background.requestPaint() }
+                function onAttachToBottomChanged() { background.requestPaint() }
             }
 
             onPaint: {
@@ -62,22 +72,30 @@ FocusScope {
 
                 context.clearRect(0, 0, width, height)
                 context.save()
-                context.translate(root.attachToLeft ? right + 2 : 0, curve + (root.attachToBottom ? bottom : 0))
-                context.scale(root.attachToLeft ? -1 : 1, root.attachToBottom ? -1 : 1)
+                context.translate(root.mirrorFrame ? right + 2 : 0, curve + (root.attachToBottom ? bottom : 0))
+                context.scale(root.mirrorFrame ? -1 : 1, root.attachToBottom ? -1 : 1)
 
                 function traceFreeEdges() {
                     context.moveTo(0, -2)
                     context.quadraticCurveTo(left, 0, left, curve)
                     context.lineTo(left, bottom - radius)
                     context.quadraticCurveTo(left, bottom, left + radius, bottom)
-                    context.lineTo(right - curve, bottom)
-                    context.quadraticCurveTo(right, bottom, right + 2, bottom + curve)
+                    if (root.centeredOnEdge) {
+                        context.lineTo(right - radius, bottom)
+                        context.quadraticCurveTo(right, bottom, right, bottom - radius)
+                        context.lineTo(right, curve)
+                        context.quadraticCurveTo(right, 0, right + curve, -2)
+                    } else {
+                        context.lineTo(right - curve, bottom)
+                        context.quadraticCurveTo(right, bottom, right + 2, bottom + curve)
+                    }
                 }
 
-                // The canvas bleeds past both attached edges to avoid a visible seam.
+                // Keep the closing segment outside the screen edge.
                 context.beginPath()
                 traceFreeEdges()
-                context.lineTo(right + 2, -2)
+                if (!root.centeredOnEdge)
+                    context.lineTo(right + 2, -2)
                 context.closePath()
                 context.fillStyle = Theme.surfaceContainer
                 context.fill()

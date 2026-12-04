@@ -232,7 +232,7 @@ FloatingWindow {
             SettingRow {
                 Layout.fillWidth: true
                 label: "Edge hover"
-                detail: "Top left for full-screen Workspaces, top right for Navbar, and bottom right for Quick Settings. Bottom center is split between Launcher and Clipboard."
+                detail: "Top left opens Workspaces, top center opens Dashboard, and top right opens Navbar. Bottom left opens the System tray, bottom center opens Launcher or Clipboard, and bottom right opens Quick Settings."
 
                 ActionButton {
                     text: Preferences.edgeHover ? "On" : "Off"

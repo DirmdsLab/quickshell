@@ -52,6 +52,7 @@ top-left edge.
 | Dashboard | Top-center 200 logical pixels |
 | Volume and brightness | Right-center 172 logical pixels |
 | Quick Settings | Bottom-right 152 logical pixels |
+| System tray | Bottom-left 152 logical pixels |
 | Launcher | Left 110 logical pixels of the bottom-center target |
 | Clipboard | Right 110 logical pixels of the bottom-center target |
 
@@ -77,9 +78,10 @@ Slide panels keep their screen-facing border attached through the overshoot.
 The toggle preserves the chosen elasticity. Workspace Overview and its
 window picker use their own full Magic Lamp animations.
 
-## Dashboard and side controls
+## Dashboard, side controls, and System tray
 
-The top-center panel uses the shared Magic Lamp opening and closing transition.
+The top-center panel uses the curved edge frame and opening and closing
+transition shared with the other hover panels.
 Notifications on that monitor appear below the panel while it is visible.
 
 - **Overview** shows the profile photo from Settings, the Linux distribution,
@@ -105,6 +107,11 @@ The right-center panel shows two vertical sliders for output volume and
 brightness. It uses the same PipeWire and `brightnessctl` integration as
 Quick Settings. Screen brightness is available when a controllable backlight
 is present.
+
+The bottom-left panel shows applications that register StatusNotifier tray icons,
+such as Discord when its tray integration is enabled. Click a row to activate
+the app. Open its menu with right-click or **⋮** when available. App menus and
+submenus are displayed inside the tray panel.
 
 ## Workspace overview
 
@@ -170,6 +177,7 @@ qs ipc call TARGET ACTION [ARGUMENT]
 | Navbar | `qs ipc call navbar toggle` | `open`, `close`, `focus` |
 | Dashboard | `qs ipc call dashboard toggle` | `open`, `close`, `openPage` |
 | Volume and brightness | `qs ipc call edgelevels toggle` | `open`, `close` |
+| System tray | `qs ipc call tray toggle` | `open`, `close` |
 | Settings | `qs ipc call settings toggle` | `open`, `close`, `focus` |
 | Workspaces | `qs ipc call workspaces toggle` | `open`, `close`, `focus` |
 
