@@ -8,7 +8,6 @@ Button {
     property bool selected: false
     property bool primaryAction: false
     property bool destructive: false
-    property bool flat: false
 
     font.pixelSize: 13
     font.weight: Font.DemiBold
