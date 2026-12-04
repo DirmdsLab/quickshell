@@ -5,15 +5,12 @@ import QtQuick.Layouts
 import "../../core"
 import "../../ui"
 
-Rectangle {
+Item {
     id: root
 
     required property date today
     property date month: new Date(new Date().getFullYear(), new Date().getMonth(), 1)
     readonly property int firstWeekday: (month.getDay() + 6) % 7
-
-    radius: 22
-    color: Theme.surfaceLow
 
     function stepMonth(direction) {
         month = new Date(month.getFullYear(), month.getMonth() + direction, 1)
@@ -25,15 +22,18 @@ Rectangle {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 12
+        anchors.leftMargin: 8
+        anchors.rightMargin: 8
         spacing: 5
 
         RowLayout {
             Layout.fillWidth: true
 
-            ActionButton {
-                text: "‹"
-                Accessible.name: "Previous month"
+            MaterialIconButton {
+                glyph: "back"
+                label: "Previous month"
+                implicitWidth: 34
+                implicitHeight: 34
                 onClicked: root.stepMonth(-1)
             }
 
@@ -47,9 +47,11 @@ Rectangle {
                 elide: Text.ElideRight
             }
 
-            ActionButton {
-                text: "›"
-                Accessible.name: "Next month"
+            MaterialIconButton {
+                glyph: "forward"
+                label: "Next month"
+                implicitWidth: 34
+                implicitHeight: 34
                 onClicked: root.stepMonth(1)
             }
         }

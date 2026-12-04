@@ -39,18 +39,11 @@ ColumnLayout {
             detail: Qt.formatDateTime(modelData.time, "dd MMM · hh:mm")
                 + (modelData.body ? "\n" + modelData.body : "")
 
-            background: Rectangle {
-                radius: 18
-                color: Theme.surfaceLow
-            }
-
-            ActionButton {
+            MaterialIconButton {
                 Layout.preferredWidth: 34
                 Layout.preferredHeight: 34
-                leftPadding: 0
-                rightPadding: 0
-                text: "×"
-                Accessible.name: "Clear notification from " + entry.modelData.app
+                glyph: "close"
+                label: "Clear notification from " + entry.modelData.app
                 onClicked: root.center.removeFromHistory(entry.modelData.id)
             }
         }

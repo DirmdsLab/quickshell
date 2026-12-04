@@ -4,7 +4,7 @@ import QtQuick
 import QtQuick.Layouts
 import "../../core"
 
-Rectangle {
+Item {
     id: root
 
     required property string title
@@ -14,9 +14,7 @@ Rectangle {
     property real fill: 0
 
     implicitWidth: 148
-    implicitHeight: 220
-    radius: 22
-    color: Theme.surfaceLow
+    implicitHeight: 176
 
     onUsageChanged: {
         if (usage >= 0)
@@ -29,17 +27,8 @@ Rectangle {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 10
-        spacing: 7
-
-        Text {
-            Layout.fillWidth: true
-            text: root.title
-            horizontalAlignment: Text.AlignHCenter
-            color: Theme.surfaceText
-            font.pixelSize: 14
-            font.weight: Font.DemiBold
-        }
+        anchors.margins: 4
+        spacing: 3
 
         Item {
             Layout.fillWidth: true
@@ -47,7 +36,7 @@ Rectangle {
 
             Canvas {
                 id: ring
-                width: Math.min(parent.width, parent.height, 108)
+                width: Math.min(parent.width, parent.height, 128)
                 height: width
                 anchors.centerIn: parent
                 antialiasing: true
@@ -73,7 +62,7 @@ Rectangle {
                     const length = Math.PI * 1.5
 
                     ctx.clearRect(0, 0, width, height)
-                    ctx.lineWidth = 7
+                    ctx.lineWidth = 5
                     ctx.lineCap = "round"
                     ctx.strokeStyle = Theme.surfaceHighest
                     ctx.beginPath()
@@ -89,18 +78,30 @@ Rectangle {
                 }
             }
 
-            Text {
+            Column {
                 anchors.centerIn: ring
-                text: root.usage >= 0 ? Math.round(root.showLatestUsage ? root.usage : root.fill) + "%" : "—"
-                color: Theme.surfaceText
-                font.pixelSize: Math.min(23, Math.max(13, ring.width / 4))
-                font.weight: Font.DemiBold
+                spacing: 2
+
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: root.usage >= 0 ? Math.round(root.showLatestUsage ? root.usage : root.fill) + "%" : "—"
+                    color: Theme.surfaceText
+                    font.pixelSize: Math.min(26, Math.max(13, ring.width / 4))
+                    font.weight: Font.Medium
+                }
+
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: root.title
+                    color: Theme.surfaceVariantText
+                    font.pixelSize: 11
+                }
             }
         }
 
         Text {
             Layout.fillWidth: true
-            Layout.minimumHeight: 30
+            Layout.minimumHeight: 20
             text: root.detail
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter

@@ -98,15 +98,16 @@ case "${1:-}" in
             printf 'model=%s\n' "$(tr -d '\000' < /proc/device-tree/model)"
         fi
         ;;
-    profile-photo-set)
-        source="${2:?Missing image path}"
-        destination="${3:?Missing profile photo path}"
-        [[ -f "$source" && -r "$source" ]] || die "The selected photo could not be read."
+    profile-photo-stage)
+        destination="${2:?Missing profile photo path}"
         mkdir -p -- "$(dirname -- "$destination")"
-        temporary=$(mktemp -- "$destination.XXXXXX")
-        trap 'rm -f -- "$temporary"' EXIT
-        cp -- "$source" "$temporary"
-        mv -fT -- "$temporary" "$destination"
+        mktemp --suffix=.png -- "$destination.XXXXXX"
+        ;;
+    profile-photo-commit)
+        source="${2:?Missing cropped image path}"
+        destination="${3:?Missing profile photo path}"
+        [[ "$source" == "$destination".*.png && -s "$source" ]] || die "The cropped image is unavailable."
+        mv -fT -- "$source" "$destination"
         ;;
     profile-photo-remove)
         rm -f -- "${2:?Missing profile photo path}"

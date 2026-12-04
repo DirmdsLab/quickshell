@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Effects
 import Quickshell
 import Quickshell.Io
 import "../../core"
@@ -14,14 +13,14 @@ GridLayout {
     required property bool active
     property string distro: ""
     property real uptime: -1
-    readonly property bool wide: width >= 470
+    readonly property bool wide: width >= 430
     readonly property string loginName: Quickshell.env("USER") || Quickshell.env("LOGNAME") || "User"
     readonly property string windowManager: Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
         ? "Hyprland" : (Quickshell.env("XDG_CURRENT_DESKTOP") || "").split(":").join(" · ") || "—"
 
     columns: wide ? 2 : 1
     rowSpacing: 10
-    columnSpacing: 10
+    columnSpacing: 28
 
     function uptimeLabel(seconds) {
         if (seconds < 0)
@@ -59,115 +58,77 @@ GridLayout {
     ColumnLayout {
         Layout.fillWidth: true
         Layout.minimumWidth: 0
-        Layout.preferredWidth: 228
-        spacing: 10
+        Layout.preferredWidth: 250
+        Layout.alignment: Qt.AlignVCenter
+        spacing: 5
 
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 143
-            radius: 22
-            color: Theme.primaryContainer
-
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 12
-                spacing: 3
-
-                Rectangle {
-                    id: avatar
-                    Layout.alignment: Qt.AlignHCenter
-                    Layout.preferredWidth: 54
-                    Layout.preferredHeight: 54
-                    radius: width / 2
-                    color: Theme.primary
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: root.loginName.slice(0, 2).toUpperCase()
-                        visible: portrait.status !== Image.Ready
-                        color: Theme.primaryText
-                        font.pixelSize: 18
-                        font.weight: Font.DemiBold
-                    }
-
-                    Rectangle {
-                        id: portraitMask
-                        anchors.fill: parent
-                        radius: width / 2
-                        layer.enabled: true
-                        visible: false
-                    }
-
-                    Image {
-                        id: portrait
-                        anchors.fill: parent
-                        source: Preferences.hasProfilePhoto ? Preferences.profilePhotoUrl : ""
-                        fillMode: Image.PreserveAspectCrop
-                        sourceSize: Qt.size(144, 144)
-                        asynchronous: true
-                        cache: false
-                        layer.enabled: true
-                        layer.effect: MultiEffect {
-                            maskEnabled: true
-                            maskSource: portraitMask
-                        }
-                    }
-                }
-
-                Text {
-                    Layout.fillWidth: true
-                    text: root.distro || "Linux"
-                    horizontalAlignment: Text.AlignHCenter
-                    elide: Text.ElideRight
-                    color: Theme.primaryContainerText
-                    font.pixelSize: 15
-                    font.weight: Font.DemiBold
-                }
-
-                Text {
-                    Layout.fillWidth: true
-                    text: root.windowManager + " · Up " + root.uptimeLabel(root.uptime)
-                    horizontalAlignment: Text.AlignHCenter
-                    elide: Text.ElideRight
-                    color: Theme.primaryContainerText
-                    font.pixelSize: 12
-                }
-            }
+        ProfileAvatar {
+            Layout.alignment: Qt.AlignHCenter
+            Layout.preferredWidth: root.wide ? 134 : 106
+            Layout.preferredHeight: Layout.preferredWidth
+            Layout.bottomMargin: 7
+            initials: root.loginName.slice(0, 2).toUpperCase()
         }
 
-        Rectangle {
+        PanelLabel {
             Layout.fillWidth: true
-            Layout.preferredHeight: 115
-            radius: 22
-            color: Theme.surfaceLow
+            text: root.loginName
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
+            font.pixelSize: 22
+            font.weight: Font.Medium
+        }
 
-            Column {
-                anchors.centerIn: parent
-                spacing: 2
+        PanelLabel {
+            Layout.fillWidth: true
+            text: root.distro || "Linux"
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
+            muted: true
+        }
 
-                Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: Qt.formatTime(clock.date, "HH:mm")
-                    color: Theme.surfaceText
-                    font.pixelSize: 39
-                    font.weight: Font.DemiBold
-                }
-
-                Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: Qt.formatDate(clock.date, "ddd, d MMM")
-                    color: Theme.surfaceVariantText
-                    font.pixelSize: 13
-                }
-            }
+        PanelLabel {
+            Layout.fillWidth: true
+            text: root.windowManager + " · Up " + root.uptimeLabel(root.uptime)
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
+            muted: true
         }
     }
 
-    CalendarCard {
-        today: clock.date
+    ColumnLayout {
         Layout.fillWidth: true
         Layout.minimumWidth: 0
-        Layout.preferredWidth: 362
-        Layout.preferredHeight: 268
+        Layout.preferredWidth: 360
+        spacing: 5
+
+        CalendarCard {
+            today: clock.date
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.preferredHeight: 194
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: 12
+            Layout.rightMargin: 12
+            spacing: 10
+
+            PanelLabel {
+                text: Qt.formatTime(clock.date, "HH:mm")
+                color: Theme.surfaceText
+                font.pixelSize: 35
+                font.weight: Font.Medium
+            }
+
+            PanelLabel {
+                Layout.fillWidth: true
+                text: Qt.formatDate(clock.date, "ddd, d MMM")
+                horizontalAlignment: Text.AlignRight
+                elide: Text.ElideRight
+                muted: true
+            }
+        }
     }
 }

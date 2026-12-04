@@ -64,7 +64,7 @@ FloatingWindow {
     Shortcut {
         sequence: "Escape"
         context: Qt.WindowShortcut
-        enabled: root.visible
+        enabled: root.visible && !(root.page === "system" && pageLoader.item?.cropOpen)
         onActivated: root.hide()
     }
 

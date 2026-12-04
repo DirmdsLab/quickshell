@@ -28,6 +28,7 @@ Item {
     property var mutedApps: []
     property string saveError: ""
     property bool hasProfilePhoto: false
+    property bool profilePhotoInAssets: false
     property int profilePhotoRevision: 0
     property string profilePhotoError: ""
     property string spectrumArtworkMode: "source"
@@ -37,8 +38,9 @@ Item {
     property bool savingConfig: false
     property bool savePending: false
     readonly property string configPath: Quickshell.shellPath("config-user.json")
-    readonly property bool profilePhotoBusy: photoOperation.running
-    readonly property string profilePhotoPath: Quickshell.statePath("profile-photo")
+    readonly property bool profilePhotoBusy: photoOperation.phase !== ""
+    readonly property string croppedProfilePhotoPath: Quickshell.shellPath("user-assets/profile-photo.png")
+    readonly property string profilePhotoPath: profilePhotoInAssets ? croppedProfilePhotoPath : Quickshell.statePath("profile-photo")
     readonly property url profilePhotoUrl: Qt.resolvedUrl(profilePhotoPath)
     readonly property var timeoutOptions: [0, 60, 180, 300, 600, 900]
 
@@ -75,6 +77,7 @@ Item {
             performanceIntervalMs: performanceIntervalMs,
             mutedApps: mutedApps,
             hasProfilePhoto: hasProfilePhoto,
+            profilePhotoInAssets: profilePhotoInAssets,
             spectrumArtworkMode: spectrumArtworkMode,
             spectrumArtwork: spectrumArtwork
         })
@@ -121,35 +124,77 @@ Item {
         apply("mutedApps", next)
     }
 
-    function setProfilePhoto(url) {
-        const source = url.toString()
-        if (!source.startsWith("file:///") || photoOperation.running)
+    function saveProfilePhoto(cropItem) {
+        if (!cropItem || profilePhotoBusy)
             return
         profilePhotoError = ""
-        photoOperation.addingPhoto = true
-        photoOperation.exec([Quickshell.shellPath("scripts/system-controls"), "profile-photo-set",
-            decodeURIComponent(source.slice(7)), profilePhotoPath])
+        photoOperation.cropItem = cropItem
+        photoOperation.run("stage", ["profile-photo-stage", croppedProfilePhotoPath])
     }
 
     function removeProfilePhoto() {
-        if (photoOperation.running)
+        if (profilePhotoBusy)
             return
         profilePhotoError = ""
-        photoOperation.addingPhoto = false
-        photoOperation.exec([Quickshell.shellPath("scripts/system-controls"), "profile-photo-remove", profilePhotoPath])
+        photoOperation.run("remove", ["profile-photo-remove", profilePhotoPath])
+    }
+
+    Timer {
+        interval: 3000
+        running: photoOperation.phase === "capture"
+        onTriggered: photoOperation.fail("The photo preview could not be captured.")
     }
 
     Process {
         id: photoOperation
-        property bool addingPhoto: false
+        property string phase: ""
+        property Item cropItem: null
+        property string stagedPath: ""
+
+        stdout: StdioCollector { id: photoOutput }
         stderr: StdioCollector { id: photoError }
+
+        function run(nextPhase, args) {
+            phase = nextPhase
+            exec(["bash", Quickshell.shellPath("scripts/system-controls")].concat(args))
+        }
+
+        function fail(message) {
+            if (stagedPath)
+                Quickshell.execDetached(["bash", Quickshell.shellPath("scripts/system-controls"), "profile-photo-remove", stagedPath])
+            stagedPath = ""
+            cropItem = null
+            phase = ""
+            root.profilePhotoError = message
+        }
 
         onExited: (code, status) => {
             if (code !== 0 || status !== 0) {
-                root.profilePhotoError = photoError.text.trim() || "The profile photo could not be updated."
+                fail(photoError.text.trim() || "The profile photo could not be updated.")
                 return
             }
-            root.apply("hasProfilePhoto", addingPhoto)
+            if (phase === "stage") {
+                stagedPath = photoOutput.text.trim()
+                const destination = stagedPath
+                phase = "capture"
+                const started = destination && cropItem && cropItem.grabToImage(result => {
+                    if (phase !== "capture" || stagedPath !== destination)
+                        return
+                    if (result.saveToFile(destination))
+                        run("publish", ["profile-photo-commit", destination, root.croppedProfilePhotoPath])
+                    else
+                        fail("The square photo could not be saved.")
+                }, Qt.size(512, 512))
+                cropItem = null
+                if (!started)
+                    fail("The photo preview is unavailable.")
+                return
+            }
+            const savedInAssets = phase === "publish"
+            stagedPath = ""
+            phase = ""
+            root.apply("profilePhotoInAssets", savedInAssets)
+            root.apply("hasProfilePhoto", savedInAssets)
             root.profilePhotoRevision += 1
         }
     }
@@ -211,6 +256,7 @@ Item {
                 keepHistory = saved.keepHistory
             notificationSound = saved.notificationSound === true
             hasProfilePhoto = saved.hasProfilePhoto === true
+            profilePhotoInAssets = saved.profilePhotoInAssets === true
             if (typeof saved.spectrumArtwork === "string" && saved.spectrumArtwork.startsWith("file:///"))
                 spectrumArtwork = saved.spectrumArtwork
             spectrumArtworkMode = saved.spectrumArtworkMode === "custom" && !!spectrumArtwork ? "custom" : "source"

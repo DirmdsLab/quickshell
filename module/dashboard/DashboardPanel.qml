@@ -13,17 +13,25 @@ PanelCard {
     property string page: "overview"
     property string mediaSource: ""
     readonly property var pages: [
-        { id: "overview", label: "Overview" },
-        { id: "media", label: "Media" },
-        { id: "performance", label: "Performance" },
-        { id: "notifications", label: "Notifications" }
+        { id: "overview", label: "Overview", glyph: "apps" },
+        { id: "media", label: "Media", glyph: "media" },
+        { id: "performance", label: "Performance", glyph: "performance" },
+        { id: "notifications", label: "Notifications", glyph: "bell" }
     ]
 
-    width: parent ? Math.max(1, Math.min(696, parent.width - 28)) : 696
-    height: parent ? Math.max(1, Math.min(350, parent.height - 95)) : 350
+    width: parent ? Math.max(1, Math.min(708, parent.width - 28)) : 708
+    height: Math.max(1, Math.min(parent ? parent.height - 95 : 416, 416,
+        93 + (historyHeader.visible ? historyHeader.implicitHeight + 8 : 0)
+        + Math.max(133, pageLoader.implicitHeight)))
     anchors.top: parent.top
     anchors.horizontalCenter: parent.horizontalCenter
     centeredOnEdge: true
+    outlineFrame: false
+
+    Behavior on height {
+        enabled: root.open
+        NumberAnimation { duration: 210; easing.type: Easing.OutCubic }
+    }
 
     function setPage(name) {
         if (pages.some(entry => entry.id === name))
@@ -32,38 +40,86 @@ PanelCard {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 12
-        anchors.topMargin: 8
-        spacing: 8
+        anchors.margins: 17
+        anchors.topMargin: 6
+        spacing: 9
 
-        Rectangle {
+        RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: 44
-            radius: 20
-            color: Theme.surfaceLow
+            Layout.preferredHeight: 52
+            spacing: 2
 
-            RowLayout {
-                anchors.fill: parent
-                anchors.margins: 4
-                spacing: 4
+            Repeater {
+                model: root.pages
 
-                Repeater {
-                    model: root.pages
+                Button {
+                    id: tab
+                    required property var modelData
+                    readonly property bool currentPage: root.page === modelData.id
+                    readonly property color ink: currentPage ? Theme.primary : Theme.surfaceVariantText
 
-                    ActionButton {
-                        required property var modelData
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        Layout.fillHeight: true
-                        text: modelData.label
-                        selected: root.page === modelData.id
-                        onClicked: root.setPage(modelData.id)
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    Layout.minimumWidth: 0
+                    Layout.fillHeight: true
+                    padding: 0
+                    hoverEnabled: true
+                    text: modelData.label
+                    onClicked: root.setPage(modelData.id)
+
+                    background: Rectangle {
+                        radius: 12
+                        color: Theme.surfaceText
+                        opacity: tab.down ? 0.13 : tab.hovered || tab.visualFocus ? 0.07 : 0
+                    }
+
+                    contentItem: Item {
+                        Column {
+                            width: parent.width
+                            anchors.centerIn: parent
+                            spacing: 3
+
+                            MaterialIcon {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                glyph: tab.modelData.glyph
+                                tint: tab.ink
+                                size: 18
+                            }
+
+                            PanelLabel {
+                                width: parent.width
+                                horizontalAlignment: Text.AlignHCenter
+                                text: tab.text
+                                color: tab.ink
+                                font.pixelSize: 12
+                                font.weight: tab.currentPage ? Font.DemiBold : Font.Normal
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.bottom: parent.bottom
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: Math.min(parent.width, 40)
+                            height: 2
+                            radius: 1
+                            color: Theme.primary
+                            visible: tab.currentPage
+                        }
                     }
                 }
             }
         }
 
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 1
+            color: Theme.outlineVariant
+            opacity: 0.55
+        }
+
         RowLayout {
+            id: historyHeader
             Layout.fillWidth: true
             visible: root.page === "notifications"
 
@@ -79,7 +135,7 @@ PanelCard {
 
             ActionButton {
                 text: "Clear all"
-                destructive: true
+                flat: true
                 enabled: root.notificationCenter.history.length > 0
                 onClicked: root.notificationCenter.clearHistory()
             }
@@ -91,7 +147,7 @@ PanelCard {
             Layout.fillHeight: true
             clip: true
             contentWidth: availableWidth
-            contentHeight: pageLoader.item ? pageLoader.item.implicitHeight : 0
+            contentHeight: pageLoader.implicitHeight
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
             ScrollBar.vertical.policy: ScrollBar.AsNeeded
 
@@ -109,8 +165,8 @@ PanelCard {
                 }
                 onLoaded: pageReveal.restart()
                 onSourceComponentChanged: {
-                    if (scroll.contentItem)
-                        scroll.contentItem.contentY = 0
+                        if (scroll.contentItem)
+                            scroll.contentItem.contentY = 0
                 }
 
                 NumberAnimation on opacity {

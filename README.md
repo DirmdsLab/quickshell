@@ -86,10 +86,11 @@ The top-center panel uses the curved edge frame and opening and closing
 transition shared with the other hover panels.
 Notifications on that monitor appear below the panel while it is visible.
 
-- **Overview** shows the profile photo from Settings, the Linux distribution,
-  window manager, uptime, a local 24-hour clock, and a monthly calendar.
+- **Overview** shows a large profile photo and system details on the left,
+  with the monthly calendar and 24-hour clock on the right. Narrow panels
+  stack the two sections.
 - **Media** shows album art, playback buttons, a seek bar, and a circular
-  audio spectrum. Click the button beside **Source** to expand the list inside
+  audio spectrum. Click the source chip under the playback controls to expand the list inside
   the panel. Click an app to control that player, or choose **Automatic** to
   follow a newly playing app. The list updates as players connect and disconnect.
   Play, pause, previous, next, and seek depend on the controls provided by the
@@ -122,7 +123,7 @@ Quick Settings. Screen brightness is available when a controllable backlight
 is present.
 
 The top-right Navbar uses SVG icons for its shortcuts. Select the speaker to
-expand output volume and the per-app mixer. The mixer groups existing PipeWire
+slide open or close the output and per-app mixer. The mixer groups existing PipeWire
 playback streams by app. Drag an app's slider to change its volume, or select
 its speaker icon to mute or unmute it.
 
@@ -350,9 +351,11 @@ are in **Settings → Notifications**.
 
 ## User profile and device specifications
 
-In **Settings → System**, choose a local image using **Choose photo**. The shell
-keeps its own copy of the selected image in its state directory. **Remove photo**
-removes that copy and returns to the account initials. The profile name comes
+In **Settings → System**, select **Choose photo**, drag the image to adjust its
+framing in the square preview, and select **Save photo**. The result is saved as
+`user-assets/profile-photo.png` under the shell configuration directory.
+**Remove photo** removes the saved copy and returns to the account initials.
+The profile name comes
 from the current Linux account. The System page shows the processor, memory,
 graphics when available through `lspci`, operating system, kernel, architecture
 and home storage.

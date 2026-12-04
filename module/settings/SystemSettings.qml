@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Dialogs
-import QtQuick.Effects
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
@@ -14,6 +13,8 @@ ColumnLayout {
     id: root
 
     spacing: 8
+
+    readonly property bool cropOpen: profileCrop.visible
 
     function choosePhoto() { photoDialog.open() }
 
@@ -51,8 +52,10 @@ ColumnLayout {
         parentWindow: root.Window.window
         fileMode: FileDialog.OpenFile
         nameFilters: ["Images (*.jpg *.jpeg *.png *.webp *.bmp *.avif)", "All files (*)"]
-        onAccepted: Preferences.setProfilePhoto(selectedFile)
+        onAccepted: profileCrop.choose(selectedFile)
     }
+
+    ProfileCropDialog { id: profileCrop }
 
     Rectangle {
         Layout.fillWidth: true
@@ -69,54 +72,12 @@ ColumnLayout {
             y: 15
             spacing: 13
 
-            Rectangle {
+            ProfileAvatar {
                 id: avatar
                 Layout.preferredWidth: 72
                 Layout.preferredHeight: 72
-                radius: width / 2
-                color: Theme.primary
-
-                PanelLabel {
-                    anchors.centerIn: parent
-                    visible: accountPhoto.status !== Image.Ready
-                    text: root.displayName.trim().split(/\s+/).slice(0, 2)
-                        .map(part => part.charAt(0).toUpperCase()).join("") || "?"
-                    color: Theme.primaryText
-                    font.pixelSize: 23
-                    font.weight: Font.DemiBold
-                }
-
-                Rectangle {
-                    id: photoMask
-                    anchors.fill: parent
-                    radius: width / 2
-                    layer.enabled: true
-                    visible: false
-                }
-
-                Image {
-                    id: accountPhoto
-                    anchors.fill: parent
-                    source: Preferences.hasProfilePhoto ? Preferences.profilePhotoUrl : ""
-                    sourceSize: Qt.size(200, 200)
-                    fillMode: Image.PreserveAspectCrop
-                    asynchronous: true
-                    cache: false
-                    layer.enabled: true
-                    layer.effect: MultiEffect {
-                        maskEnabled: true
-                        maskSource: photoMask
-                    }
-
-                    Connections {
-                        target: Preferences
-                        function onProfilePhotoRevisionChanged() {
-                            accountPhoto.source = ""
-                            if (Preferences.hasProfilePhoto)
-                                accountPhoto.source = Preferences.profilePhotoUrl
-                        }
-                    }
-                }
+                initials: root.displayName.trim().split(/\s+/).slice(0, 2)
+                    .map(part => part.charAt(0).toUpperCase()).join("") || "?"
             }
 
             ColumnLayout {
@@ -164,7 +125,7 @@ ColumnLayout {
                     Layout.fillWidth: true
                     visible: text.length > 0
                     text: Preferences.profilePhotoError
-                        || (accountPhoto.status === Image.Error ? "The saved photo could not be opened." : "")
+                        || (avatar.photoFailed ? "The saved photo could not be opened." : "")
                     wrapMode: Text.Wrap
                     color: Theme.primaryContainerText
                     font.pixelSize: 12

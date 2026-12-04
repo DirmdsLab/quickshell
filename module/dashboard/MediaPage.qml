@@ -68,7 +68,7 @@ GridLayout {
     property var bands: []
 
     columns: wide ? 2 : 1
-    columnSpacing: 12
+    columnSpacing: 18
     rowSpacing: 12
 
     function playerName(candidate) {
@@ -220,67 +220,15 @@ GridLayout {
         onExited: root.resetSpectrum()
     }
 
-    RowLayout {
-        Layout.columnSpan: root.columns
-        Layout.fillWidth: true
-        spacing: 8
-
-        PanelLabel { text: "Source" }
-
-        ActionButton {
-            id: sourceButton
-            Layout.fillWidth: true
-            Layout.minimumWidth: 0
-            Accessible.name: "Media source"
-            Accessible.description: root.sourceLabel
-            selected: root.sourcesOpen
-            text: root.sourceLabel + (root.sourcesOpen ? "  ▴" : "  ▾")
-            onClicked: root.sourcesOpen = !root.sourcesOpen
-        }
-    }
-
-    ColumnLayout {
-        Layout.columnSpan: root.columns
-        Layout.fillWidth: true
-        visible: root.sourcesOpen
-        spacing: 4
-
-        Repeater {
-            model: root.sources
-
-            ActionButton {
-                required property var modelData
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
-                Layout.preferredHeight: 34
-                text: modelData.label
-                selected: root.sourceId === modelData.busName
-                onClicked: {
-                    root.sourceRequested(modelData.busName)
-                    root.sourcesOpen = false
-                    sourceButton.forceActiveFocus(Qt.OtherFocusReason)
-                }
-            }
-        }
-
-        PanelLabel {
-            Layout.fillWidth: true
-            visible: root.players.length === 0
-            wrapMode: Text.WordWrap
-            muted: true
-            text: "No media sources detected. Start playback in an app with MPRIS support."
-        }
-    }
-
     Item {
         Layout.fillWidth: true
         Layout.minimumWidth: 0
         Layout.preferredWidth: 180
-        Layout.preferredHeight: root.wide ? 218 : 166
+        Layout.preferredHeight: root.wide ? 230 : 166
 
         Item {
             id: disc
-            width: Math.max(1, Math.min(parent.width, parent.height, 166))
+            width: Math.max(1, Math.min(parent.width, parent.height, 184))
             height: width
             anchors.centerIn: parent
 
@@ -386,18 +334,19 @@ GridLayout {
 
         RowLayout {
             Layout.alignment: Qt.AlignHCenter
-            spacing: 7
+            spacing: 6
 
-            ActionButton {
-                text: "⏮"
-                Accessible.name: "Previous track"
+            MaterialIconButton {
+                glyph: "previous"
+                label: "Previous track"
                 enabled: !!root.player && root.player.canGoPrevious
                 onClicked: root.player.previous()
             }
 
-            ActionButton {
-                text: root.player && root.player.isPlaying ? "Ⅱ" : "▶"
-                Accessible.name: root.player && root.player.isPlaying ? "Pause" : "Play"
+            MaterialIconButton {
+                glyph: root.player?.isPlaying ? "pause" : "play"
+                label: root.player?.isPlaying ? "Pause" : "Play"
+                tonal: true
                 selected: true
                 enabled: root.canPlayOrPause
                 onClicked: {
@@ -408,9 +357,9 @@ GridLayout {
                 }
             }
 
-            ActionButton {
-                text: "⏭"
-                Accessible.name: "Next track"
+            MaterialIconButton {
+                glyph: "next"
+                label: "Next track"
                 enabled: !!root.player && root.player.canGoNext
                 onClicked: root.player.next()
             }
@@ -484,6 +433,53 @@ GridLayout {
                 font.pixelSize: 11
             }
         }
+        ActionButton {
+            id: sourceButton
+            Layout.alignment: Qt.AlignHCenter
+            Layout.maximumWidth: parent.width
+            implicitHeight: 32
+            topPadding: 4
+            bottomPadding: 4
+            Accessible.name: "Media source"
+            Accessible.description: root.sourceLabel
+            selected: root.sourcesOpen
+            text: root.sourceLabel
+            onClicked: root.sourcesOpen = !root.sourcesOpen
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            visible: root.sourcesOpen
+            spacing: 3
+
+            Repeater {
+                model: root.sources
+
+                ActionButton {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.preferredHeight: 32
+                    flat: true
+                    text: modelData.label
+                    selected: root.sourceId === modelData.busName
+                    onClicked: {
+                        root.sourceRequested(modelData.busName)
+                        root.sourcesOpen = false
+                        sourceButton.forceActiveFocus(Qt.OtherFocusReason)
+                    }
+                }
+            }
+
+            PanelLabel {
+                Layout.fillWidth: true
+                visible: root.players.length === 0
+                wrapMode: Text.WordWrap
+                muted: true
+                text: "No media sources detected."
+            }
+        }
+
     }
 
 }

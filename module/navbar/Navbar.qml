@@ -13,6 +13,7 @@ PanelCard {
 
     signal navigate(string destination)
     property bool mixerOpen: false
+    property real mixerReveal: mixerOpen ? 1 : 0
     property real lastSampleTime: 0
     property var lastCounters: new Map()
     property real downloadRate: -1
@@ -32,6 +33,14 @@ PanelCard {
     height: content.implicitHeight + 28
     anchors.top: parent.top
     anchors.right: parent.right
+
+    Behavior on mixerReveal {
+        enabled: root.visible
+        NumberAnimation {
+            duration: root.mixerOpen ? 245 : 185
+            easing.type: root.mixerOpen ? Easing.OutCubic : Easing.InOutCubic
+        }
+    }
 
     onOpenChanged: {
         if (!open) {
@@ -109,7 +118,7 @@ PanelCard {
         x: 14
         y: 13
         width: root.width - 28
-        spacing: 10
+        spacing: 0
 
         RowLayout {
             Layout.fillWidth: true
@@ -168,6 +177,7 @@ PanelCard {
         RowLayout {
             Layout.fillWidth: true
             uniformCellSizes: true
+            Layout.topMargin: 10
             spacing: 2
 
             Repeater {
@@ -196,12 +206,22 @@ PanelCard {
             }
         }
 
-        Loader {
+        Item {
+            id: mixerClip
             Layout.fillWidth: true
-            Layout.preferredHeight: item?.implicitHeight ?? 0
-            active: root.visible && root.mixerOpen
-            visible: root.mixerOpen
-            sourceComponent: mixer
+            Layout.preferredHeight: (mixerView.implicitHeight + 10) * root.mixerReveal
+            visible: root.mixerOpen || root.mixerReveal > 0
+            clip: true
+
+            Loader {
+                id: mixerView
+                width: mixerClip.width
+                y: 10 - (1 - root.mixerReveal) * 8
+                opacity: root.mixerReveal
+                enabled: root.mixerOpen
+                active: root.visible && mixerClip.visible
+                sourceComponent: mixer
+            }
         }
     }
 
