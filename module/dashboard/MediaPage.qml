@@ -168,6 +168,7 @@ GridLayout {
     function resetSpectrum() {
         bands = []
         spectrumFrames.stop()
+        soundHold.stop()
     }
 
     Timer {
@@ -179,6 +180,7 @@ GridLayout {
     }
 
     Timer { id: spectrumFrames; interval: 1000 }
+    Timer { id: soundHold; interval: 250 }
     Timer { id: seekDelay; interval: 85; onTriggered: root.commitSeek() }
 
     Process {
@@ -194,6 +196,8 @@ GridLayout {
                 if (values.length !== 32 || values.some(value => !Number.isFinite(value)))
                     return
                 root.bands = values
+                if (values.some(value => value > 0))
+                    soundHold.restart()
                 spectrumFrames.restart()
             }
         }
@@ -326,6 +330,7 @@ GridLayout {
                     id: albumArt
                     anchors.fill: parent
                     source: root.coverSource
+                    playbackRequested: root.showSpectrum && soundHold.running
                     layer.enabled: true
                     layer.effect: MultiEffect {
                         maskEnabled: true
