@@ -17,6 +17,10 @@ Item {
 
     function clearHistory() { history = [] }
 
+    function removeFromHistory(notificationId) {
+        history = history.filter(item => item.id !== notificationId)
+    }
+
     function receive(notification) {
         const app = notification.appName || "Unknown app"
         if (!knownApps.includes(app))

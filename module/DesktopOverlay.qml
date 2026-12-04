@@ -18,6 +18,7 @@ PanelWindow {
 
     required property var modelData
     required property bool settingsOpen
+    required property var notificationCenter
     property bool notificationHovered: false
     signal activated()
     signal settingsRequested(string page)
@@ -405,6 +406,7 @@ PanelWindow {
 
     DashboardPanel {
         id: dashboard
+        notificationCenter: root.notificationCenter
         onOpenChanged: if (!open) root.menuClosed("dashboard")
     }
 

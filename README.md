@@ -81,6 +81,9 @@ Notifications on that monitor appear below the panel while it is visible.
   sampled from `/proc/stat`. GPU readings use the first supported adapter via
   `nvidia-smi` or Linux DRM and hwmon files. Unsupported readings use a dash
   for usage or an unavailable label for temperature.
+- **Notifications** shows the current shell session's notification history,
+  newest first. Use **Clear** on a row or **Clear all** above the list. This
+  history is shared with **Settings → Notifications**.
 
 The right-center panel shows two vertical sliders for output volume and
 brightness. It uses the same PipeWire and `brightnessctl` integration as
@@ -165,6 +168,7 @@ qs ipc call TARGET ACTION [ARGUMENT]
 | Remove the profile photo | `qs ipc call settings removeProfilePhoto` |
 | Open the Media tab | `qs ipc call dashboard openPage media` |
 | Open the Performance tab | `qs ipc call dashboard openPage performance` |
+| Open the Dashboard Notifications tab | `qs ipc call dashboard openPage notifications` |
 
 Settings page names are `appearance`, `network`, `bluetooth`, `sound`,
 `notifications`, `apps`, and `system`. Use Tab and Shift+Tab to reach the

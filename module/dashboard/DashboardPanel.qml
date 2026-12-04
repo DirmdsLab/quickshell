@@ -9,13 +9,15 @@ import "../../ui"
 FocusScope {
     id: root
 
+    required property var notificationCenter
     property bool open: false
     property string page: "overview"
     readonly property bool hovered: pointer.hovered
     readonly property var pages: [
         { id: "overview", label: "Overview" },
         { id: "media", label: "Media" },
-        { id: "performance", label: "Performance" }
+        { id: "performance", label: "Performance" },
+        { id: "notifications", label: "Notifications" }
     ]
 
     width: parent ? Math.max(1, Math.min(696, parent.width - 28)) : 696
@@ -88,6 +90,28 @@ FocusScope {
                 }
             }
 
+            RowLayout {
+                Layout.fillWidth: true
+                visible: root.page === "notifications"
+
+                PanelLabel {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 8
+                    text: {
+                        const count = root.notificationCenter.history.length
+                        return count === 1 ? "1 notification" : count + " notifications"
+                    }
+                    muted: true
+                }
+
+                ActionButton {
+                    text: "Clear all"
+                    destructive: true
+                    enabled: root.notificationCenter.history.length > 0
+                    onClicked: root.notificationCenter.clearHistory()
+                }
+            }
+
             ScrollView {
                 id: scroll
                 Layout.fillWidth: true
@@ -102,8 +126,14 @@ FocusScope {
                     id: pageLoader
                     width: scroll.availableWidth
                     active: root.visible
-                    sourceComponent: root.page === "media" ? mediaPage
-                        : root.page === "performance" ? performancePage : overviewPage
+                    sourceComponent: {
+                        switch (root.page) {
+                        case "media": return mediaPage
+                        case "performance": return performancePage
+                        case "notifications": return notificationsPage
+                        default: return overviewPage
+                        }
+                    }
                     onLoaded: pageReveal.restart()
                     onSourceComponentChanged: {
                         if (scroll.contentItem)
@@ -126,4 +156,5 @@ FocusScope {
     Component { id: overviewPage; OverviewPage { active: root.open } }
     Component { id: mediaPage; MediaPage { active: root.open } }
     Component { id: performancePage; PerformancePage { active: root.open } }
+    Component { id: notificationsPage; NotificationsPage { center: root.notificationCenter } }
 }

@@ -145,6 +145,7 @@ ShellRoot {
         DesktopOverlay {
             id: overlay
             settingsOpen: settingsWindow.open
+            notificationCenter: notifications
             notificationHovered: toastIsland.toastHovered && toastIsland.notificationScreen?.name === overlay.screen?.name
             onActivated: root.activate(overlay)
             onSettingsRequested: page => root.openSettings(page)
