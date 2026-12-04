@@ -58,12 +58,13 @@ ShellRoot {
         center: notifications
         notificationScreen: Quickshell.screens.includes(root.toastScreen) ? root.toastScreen
             : root.preferredOverlay?.screen || Quickshell.screens[0] || null
+        topInset: overlays.instances.find(window => window.screen === notificationScreen)?.dashboardInset || 0
     }
 
     Binding {
         target: SystemState
         property: "live"
-        value: settingsWindow.open || root.activeOverlay?.menu === "quicksettings" || root.activeOverlay?.menu === "navbar"
+        value: settingsWindow.open || ["quicksettings", "navbar", "edgelevels"].includes(root.activeOverlay?.menu)
     }
 
     LauncherIpc {
@@ -122,6 +123,21 @@ ShellRoot {
         }
     }
 
+    IpcHandler {
+        target: "dashboard"
+        function toggle(): void { if (root.commandOverlay) root.commandOverlay.toggleMenu("dashboard") }
+        function open(): void { if (root.commandOverlay) root.commandOverlay.openMenu("dashboard", false) }
+        function close(): void { if (root.commandOverlay) root.commandOverlay.closeMenu("dashboard") }
+        function openPage(page: string): void { if (root.commandOverlay) root.commandOverlay.showDashboardPage(page) }
+    }
+
+    IpcHandler {
+        target: "edgelevels"
+        function toggle(): void { if (root.commandOverlay) root.commandOverlay.toggleMenu("edgelevels") }
+        function open(): void { if (root.commandOverlay) root.commandOverlay.openMenu("edgelevels", false) }
+        function close(): void { if (root.commandOverlay) root.commandOverlay.closeMenu("edgelevels") }
+    }
+
     Variants {
         id: overlays
         model: Quickshell.screens
@@ -129,6 +145,7 @@ ShellRoot {
         DesktopOverlay {
             id: overlay
             settingsOpen: settingsWindow.open
+            notificationHovered: toastIsland.toastHovered && toastIsland.notificationScreen?.name === overlay.screen?.name
             onActivated: root.activate(overlay)
             onSettingsRequested: page => root.openSettings(page)
         }

@@ -1,0 +1,118 @@
+#!/usr/bin/env bash
+set -u
+export LC_ALL=C
+
+emit_temperature() {
+    local key=$1 file=$2 value
+    [[ -r "$file" ]] || return 1
+    read -r value < "$file" || return 1
+    [[ "$value" =~ ^-?[0-9]+$ ]] || return 1
+    ((value >= -40000 && value <= 200000)) || return 1
+    printf '%s=%s\n' "$key" "$((value / 1000))"
+}
+
+cpu_temperature() {
+    local sensor name label path
+    for sensor in /sys/class/hwmon/hwmon*; do
+        [[ -r "$sensor/name" ]] || continue
+        read -r name < "$sensor/name" || continue
+        case "$name" in
+            coretemp|k10temp|k8temp|zenpower|cpu_thermal|soc_thermal|x86_pkg_temp) ;;
+            *) continue ;;
+        esac
+        for path in "$sensor"/temp*_label; do
+            [[ -r "$path" ]] || continue
+            read -r label < "$path" || continue
+            if [[ "$label" == 'Tdie' || "$label" == 'Package id 0' ]]; then
+                emit_temperature cpuTemp "${path%_label}_input" && return
+            fi
+        done
+        emit_temperature cpuTemp "$sensor/temp1_input" && return
+    done
+    for sensor in /sys/class/thermal/thermal_zone*; do
+        [[ -r "$sensor/type" ]] || continue
+        read -r name < "$sensor/type" || continue
+        case "$name" in
+            x86_pkg_temp|cpu*|CPU*|soc_thermal)
+                emit_temperature cpuTemp "$sensor/temp" && return ;;
+        esac
+    done
+}
+
+gpu_metrics() {
+    local output usage temp card file
+    if command -v nvidia-smi >/dev/null 2>&1 && command -v timeout >/dev/null 2>&1; then
+        if output=$(timeout 1.5 nvidia-smi --query-gpu=utilization.gpu,temperature.gpu \
+            --format=csv,noheader,nounits 2>/dev/null); then
+            IFS=, read -r usage temp <<< "$output"
+            usage=${usage//[[:space:]]/}
+            temp=${temp//[[:space:]]/}
+            if [[ "$usage" =~ ^[0-9]+$ || "$temp" =~ ^-?[0-9]+$ ]]; then
+                [[ "$usage" =~ ^[0-9]+$ ]] && printf 'gpuUsage=%s\n' "$usage"
+                [[ "$temp" =~ ^-?[0-9]+$ ]] && printf 'gpuTemp=%s\n' "$temp"
+                return
+            fi
+        fi
+    fi
+
+    local device="" sensor_device=""
+    for card in /sys/class/drm/card*; do
+        [[ "${card##*/}" =~ ^card[0-9]+$ ]] || continue
+        if [[ -r "$card/device/gpu_busy_percent" ]]; then
+            device="$card/device"
+            break
+        fi
+        if [[ -z "$sensor_device" ]]; then
+            for file in "$card"/device/hwmon/hwmon*/temp1_input; do
+                if [[ -r "$file" ]]; then
+                    sensor_device="$card/device"
+                    break
+                fi
+            done
+        fi
+    done
+
+    device="${device:-$sensor_device}"
+    [[ -n "$device" ]] || return 0
+    if [[ -r "$device/gpu_busy_percent" ]] && read -r usage < "$device/gpu_busy_percent" &&
+        [[ "$usage" =~ ^[0-9]+$ ]]; then
+        printf 'gpuUsage=%s\n' "$usage"
+    fi
+    for file in "$device"/hwmon/hwmon*/temp1_input; do
+        emit_temperature gpuTemp "$file" && return
+    done
+}
+
+case "${1:-}" in
+    overview)
+        if [[ -r /etc/os-release ]]; then
+            . /etc/os-release
+        elif [[ -r /usr/lib/os-release ]]; then
+            . /usr/lib/os-release
+        fi
+        printf 'distro=%s\n' "${PRETTY_NAME:-Linux}"
+        if [[ -r /proc/uptime ]]; then
+            read -r uptime_seconds _ < /proc/uptime
+            printf 'uptime=%s\n' "$uptime_seconds"
+        fi
+        ;;
+    performance)
+        awk '/^cpu / {
+            total = $2+$3+$4+$5+$6+$7+$8+$9
+            printf "cpuTotal=%.0f\ncpuIdle=%.0f\n", total, $5+$6
+            exit
+        }' /proc/stat
+        awk '/^MemTotal:/ { total=$2 }
+             /^MemAvailable:/ { available=$2 }
+             END { if (total>0 && available!="")
+                 printf "ramTotal=%.0f\nramUsed=%.0f\n", total, total-available
+             }' /proc/meminfo
+        df -kP -- / | awk 'NR == 2 && $2 > 0 {
+            sub(/%$/, "", $5)
+            printf "diskTotal=%s\ndiskUsed=%s\ndiskUsage=%s\n", $2, $3, $5
+        }'
+        cpu_temperature || true
+        gpu_metrics || true
+        ;;
+    *) exit 2 ;;
+esac

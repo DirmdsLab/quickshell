@@ -13,14 +13,17 @@ PanelWindow {
 
     required property var center
     property var notificationScreen: null
+    property int topInset: 0
     property bool expanded: false
     property real reveal: count > 0 ? 1 : 0
     readonly property int count: center ? center.entries.length : 0
+    readonly property bool toastHovered: count > 0 && stackHover.hovered
     readonly property int peekCount: Math.min(2, Math.max(0, count - 1))
     readonly property var current: count > 0 ? center.entries[0].notice : null
 
     screen: notificationScreen
     anchors.top: true
+    margins.top: topInset
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "uwu-notification"
@@ -127,7 +130,7 @@ PanelWindow {
                     id: scroll
                     Layout.fillWidth: true
                     Layout.preferredHeight: Math.min(cards.implicitHeight,
-                        Math.max(80, (root.notificationScreen ? root.notificationScreen.height : 700) - 116), 470)
+                        Math.max(48, (root.notificationScreen ? root.notificationScreen.height : 700) - root.topInset - 116), 470)
                     contentWidth: availableWidth
                     clip: true
                     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff

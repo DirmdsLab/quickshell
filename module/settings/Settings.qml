@@ -19,7 +19,7 @@ FloatingWindow {
         { key: "appearance", title: "Appearance", glyph: "◐", tags: "theme wallpaper display brightness hover sleep workspace transparency tint opacity blue blur" },
         { key: "network", title: "Network & internet", glyph: "◉", tags: "wifi ethernet hotspot vpn airplane" },
         { key: "bluetooth", title: "Bluetooth", glyph: "ᛒ", tags: "connected devices pair scan" },
-        { key: "sound", title: "Sound", glyph: "♫", tags: "volume audio mute microphone output speakers" },
+        { key: "sound", title: "Sound", glyph: "♫", tags: "volume audio mute microphone output speakers media artwork image gif" },
         { key: "notifications", title: "Notifications", glyph: "●", tags: "history do not disturb apps alerts" },
         { key: "apps", title: "Apps & permissions", glyph: "▦", tags: "default browser apps flatpak privacy" },
         { key: "system", title: "System", glyph: "⚙", tags: "profile avatar photo hardware specs cpu gpu ram battery storage lock locale time updates about version" }
@@ -324,6 +324,19 @@ FloatingWindow {
         }
     }
 
+    FileDialog {
+        id: mediaArtworkDialog
+        title: "Choose an image or GIF"
+        parentWindow: root.contentItem.Window.window
+        fileMode: FileDialog.OpenFile
+        nameFilters: ["Images and GIFs (*.png *.jpg *.jpeg *.webp *.gif *.bmp *.avif)"]
+        onAccepted: {
+            const source = selectedFile.toString()
+            if (source.startsWith("file:///"))
+                Preferences.apply("mediaArtwork", source)
+        }
+    }
+
     Component {
         id: networkPage
         NetworkSettings {}
@@ -338,6 +351,23 @@ FloatingWindow {
         id: soundPage
         ColumnLayout {
             spacing: 8
+
+            SettingRow {
+                Layout.fillWidth: true
+                label: "Media artwork"
+                detail: Preferences.mediaArtwork ? "Image or GIF selected" : "Choose an image or GIF for the Media tab."
+
+                ActionButton {
+                    text: "Choose file"
+                    onClicked: mediaArtworkDialog.open()
+                }
+
+                ActionButton {
+                    text: "Clear"
+                    enabled: !!Preferences.mediaArtwork
+                    onClicked: Preferences.apply("mediaArtwork", "")
+                }
+            }
 
             LevelSlider {
                 Layout.fillWidth: true

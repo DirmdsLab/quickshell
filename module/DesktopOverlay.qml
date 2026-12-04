@@ -11,12 +11,14 @@ import "clipboard"
 import "quicksettings"
 import "navbar"
 import "workspaces"
+import "dashboard"
 
 PanelWindow {
     id: root
 
     required property var modelData
     required property bool settingsOpen
+    property bool notificationHovered: false
     signal activated()
     signal settingsRequested(string page)
 
@@ -31,6 +33,7 @@ PanelWindow {
     readonly property bool edgesEnabled: Preferences.edgeHover && !settingsOpen
         && !workspaces.visible && !launcherAuthorizing
     readonly property bool modalLauncher: menu === "launcher" && launcher.modalInteraction
+    readonly property int dashboardInset: dashboard.visible ? Math.ceil(dashboard.height + 4) : 0
     readonly property bool overMenu: {
         switch (menu) {
         case "launcher": return launcherPointer.hovered || launcherEdge.hovered || modalLauncher
@@ -38,6 +41,8 @@ PanelWindow {
         case "workspaces": return true
         case "quicksettings": return quicksettings.hovered || quickEdge.hovered
         case "navbar": return navbar.hovered || navbarEdge.hovered
+        case "dashboard": return dashboard.hovered || dashboardEdge.hovered || notificationHovered
+        case "edgelevels": return edgeLevels.hovered || edgeLevels.adjusting || levelsEdge.hovered
         default: return false
         }
     }
@@ -54,7 +59,7 @@ PanelWindow {
         : (!hoverOpened || menu === "launcher" || menu === "clipboard" || menu === "workspaces") ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
     color: "transparent"
     visible: Preferences.edgeHover || !!menu || launcher.visible || clipboard.visible
-        || quicksettings.visible || navbar.visible || workspaces.visible
+        || quicksettings.visible || navbar.visible || workspaces.visible || dashboard.visible || edgeLevels.visible
 
     function itemFor(name) {
         switch (name) {
@@ -63,6 +68,8 @@ PanelWindow {
         case "quicksettings": return quicksettings
         case "navbar": return navbar
         case "workspaces": return workspaces
+        case "dashboard": return dashboard
+        case "edgelevels": return edgeLevels
         default: return null
         }
     }
@@ -157,6 +164,11 @@ PanelWindow {
         if (menu !== "workspaces")
             dismissPanels()
         workspaces.switchTo(name)
+    }
+
+    function showDashboardPage(page) {
+        dashboard.setPage(page)
+        openMenu("dashboard", false)
     }
 
     function toggleMenu(name) {
@@ -269,6 +281,18 @@ PanelWindow {
             height: navbarEdge.height
         }
         Region {
+            x: Math.round(dashboardEdge.x)
+            y: Math.round(dashboardEdge.y)
+            width: root.edgesEnabled ? Math.round(dashboardEdge.width) : 0
+            height: dashboardEdge.height
+        }
+        Region {
+            x: Math.round(levelsEdge.x)
+            y: Math.round(levelsEdge.y)
+            width: root.edgesEnabled ? levelsEdge.width : 0
+            height: Math.round(levelsEdge.height)
+        }
+        Region {
             x: Math.round(launcher.x)
             y: Math.round(launcher.y)
             width: launcher.open && !root.launcherAuthorizing ? Math.round(launcher.width) : 0
@@ -293,6 +317,22 @@ PanelWindow {
             width: navbar.open ? Math.round(navbar.width) : 0
             height: navbar.open ? Math.round(navbar.height) : 0
             bottomLeftRadius: navbar.cornerRadius
+        }
+        Region {
+            x: Math.round(dashboard.x)
+            y: Math.round(dashboard.y)
+            width: dashboard.open ? Math.round(dashboard.width) : 0
+            height: dashboard.open ? Math.round(dashboard.height) : 0
+            bottomLeftRadius: 28
+            bottomRightRadius: 28
+        }
+        Region {
+            x: Math.round(edgeLevels.x)
+            y: Math.round(edgeLevels.y)
+            width: edgeLevels.open ? Math.round(edgeLevels.width) : 0
+            height: edgeLevels.open ? Math.round(edgeLevels.height) : 0
+            topLeftRadius: 24
+            bottomLeftRadius: 24
         }
         Region {
             width: workspaces.visible ? root.width : 0
@@ -363,6 +403,16 @@ PanelWindow {
         }
     }
 
+    DashboardPanel {
+        id: dashboard
+        onOpenChanged: if (!open) root.menuClosed("dashboard")
+    }
+
+    EdgeLevels {
+        id: edgeLevels
+        onOpenChanged: if (!open) root.menuClosed("edgelevels")
+    }
+
     EdgeTrigger {
         id: launcherEdge
         anchors.bottom: parent.bottom
@@ -422,6 +472,26 @@ PanelWindow {
         height: 4
         available: root.edgesEnabled
         onEntered: root.openMenu("navbar", true)
+    }
+
+    EdgeTrigger {
+        id: dashboardEdge
+        anchors.top: parent.top
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: Math.min(200, parent.width / 3)
+        height: 4
+        available: root.edgesEnabled
+        onEntered: root.openMenu("dashboard", true)
+    }
+
+    EdgeTrigger {
+        id: levelsEdge
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        width: 4
+        height: Math.min(172, parent.height / 3)
+        available: root.edgesEnabled
+        onEntered: root.openMenu("edgelevels", true)
     }
 
     QtObject {

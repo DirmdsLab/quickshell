@@ -33,7 +33,7 @@ dispatcher. It closes the graphical session after confirmation.
 
 ## Edge hover
 
-The targets are four logical pixels high. Rest the mouse at the edge briefly
+The targets are four logical pixels thick. Rest the mouse at the edge briefly
 and then move it into the panel. Move away to dismiss a small panel. The
 full-screen workspace overview closes when you select a workspace, click the
 backdrop outside the grid, press Escape, or leave and hover again at the
@@ -43,6 +43,8 @@ top-left edge.
 | --- | --- |
 | Workspaces | Top-left 96 logical pixels |
 | Navbar | Top-right 96 logical pixels |
+| Dashboard | Top-center 200 logical pixels |
+| Volume and brightness | Right-center 172 logical pixels |
 | Quick Settings | Bottom-right 152 logical pixels |
 | Launcher | Left 110 logical pixels of the bottom-center target |
 | Clipboard | Right 110 logical pixels of the bottom-center target |
@@ -58,6 +60,32 @@ are transparent. Disable all edge triggers
 through **Settings → Appearance → Edge hover** or the appearance IPC actions
 below. This setting is saved and applies across monitors. Panel shortcuts stay
 available while hover is off.
+
+## Dashboard and side controls
+
+The top-center panel uses the shared Magic Lamp opening and closing transition.
+Notifications on that monitor appear below the panel while it is visible.
+
+- **Overview** shows the profile photo from Settings, the Linux distribution,
+  window manager, uptime, a local 24-hour clock, and a monthly calendar.
+- **Media** shows the active MPRIS player, album art, playback buttons, a
+  seek bar, and a circular audio spectrum. Install CAVA with PipeWire input
+  support for live output audio. On NixOS, add `pkgs.cava` to
+  `environment.systemPackages`. The GIF follows MPRIS playback when CAVA is
+  unavailable. Set or clear the illustration in **Settings → Sound → Media
+  artwork**. The original file stays at its chosen location. The Media page
+  leaves the artwork area empty until an image or GIF is selected.
+- **Performance** shows CPU and GPU usage and temperature, plus RAM and root
+  filesystem (`/`) usage, capacity, and percentages. The meters animate from
+  zero to the first reading and ease between subsequent readings. CPU usage is
+  sampled from `/proc/stat`. GPU readings use the first supported adapter via
+  `nvidia-smi` or Linux DRM and hwmon files. Unsupported readings use a dash
+  for usage or an unavailable label for temperature.
+
+The right-center panel shows two vertical sliders for output volume and
+brightness. It uses the same PipeWire and `brightnessctl` integration as
+Quick Settings. Screen brightness is available when a controllable backlight
+is present.
 
 ## Workspace overview
 
@@ -121,6 +149,8 @@ qs ipc call TARGET ACTION [ARGUMENT]
 | Clipboard | `qs ipc call clipboard toggle` | `open`, `close`, `focus` |
 | Quick Settings | `qs ipc call quicksettings toggle` | `open`, `close`, `focus` |
 | Navbar | `qs ipc call navbar toggle` | `open`, `close`, `focus` |
+| Dashboard | `qs ipc call dashboard toggle` | `open`, `close`, `openPage` |
+| Volume and brightness | `qs ipc call edgelevels toggle` | `open`, `close` |
 | Settings | `qs ipc call settings toggle` | `open`, `close`, `focus` |
 | Workspaces | `qs ipc call workspaces toggle` | `open`, `close`, `focus` |
 
@@ -133,6 +163,8 @@ qs ipc call TARGET ACTION [ARGUMENT]
 | Open the wallpaper picker | `qs ipc call settings chooseWallpaper` |
 | Open the profile photo picker | `qs ipc call settings chooseProfilePhoto` |
 | Remove the profile photo | `qs ipc call settings removeProfilePhoto` |
+| Open the Media tab | `qs ipc call dashboard openPage media` |
+| Open the Performance tab | `qs ipc call dashboard openPage performance` |
 
 Settings page names are `appearance`, `network`, `bluetooth`, `sound`,
 `notifications`, `apps`, and `system`. Use Tab and Shift+Tab to reach the

@@ -23,6 +23,7 @@ Item {
     property bool hasProfilePhoto: false
     property int profilePhotoRevision: 0
     property string profilePhotoError: ""
+    property string mediaArtwork: ""
     readonly property bool profilePhotoBusy: photoOperation.running
     readonly property string profilePhotoPath: Quickshell.statePath("profile-photo")
     readonly property url profilePhotoUrl: Qt.resolvedUrl(profilePhotoPath)
@@ -41,7 +42,8 @@ Item {
             notificationSound: notificationSound,
             screenTimeout: screenTimeout,
             mutedApps: mutedApps,
-            hasProfilePhoto: hasProfilePhoto
+            hasProfilePhoto: hasProfilePhoto,
+            mediaArtwork: mediaArtwork
         }, null, 2) + "\n")
     }
 
@@ -137,6 +139,8 @@ Item {
                 keepHistory = saved.keepHistory
             notificationSound = saved.notificationSound === true
             hasProfilePhoto = saved.hasProfilePhoto === true
+            if (typeof saved.mediaArtwork === "string" && saved.mediaArtwork.startsWith("file:///"))
+                mediaArtwork = saved.mediaArtwork
             if (timeoutOptions.includes(saved.screenTimeout))
                 screenTimeout = saved.screenTimeout
             if (Array.isArray(saved.mutedApps))
