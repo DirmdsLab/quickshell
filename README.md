@@ -75,16 +75,16 @@ available while hover is off.
 Use **Settings → Appearance → Overlay pause** or run one of these commands:
 
 ```sh
-qs ipc call appearance toggleOverlays
-qs ipc call appearance disableOverlays
-qs ipc call appearance enableOverlays
+UwU-shell overlays toggle
+UwU-shell overlays disable
+UwU-shell overlays enable
 ```
 
 Pausing closes the desktop panels and Lyrics, cancels script prompts, and
 suspends edge targets, panel shortcuts, notification banners, and notification
 sounds across monitors. Incoming notifications go to history when history is
 enabled. To resume via Settings, open it directly with
-`qs ipc call settings openPage appearance`. A full shell restart clears the pause.
+`UwU-shell settings openPage appearance`. A full shell restart clears the pause.
 
 ### Animation settings
 
@@ -286,39 +286,41 @@ remain visible. Capture is limited to visible cards to reduce graphics load.
 
 ## Shortcut commands
 
-No key combinations are assigned by the shell. Bind the commands below to
-the keys you choose in Hyprland. The panel commands use this format:
+Use `scripts/UwU-shell` for panel shortcuts, overlay pause, script prompts,
+appearance, system controls, and notifications. Run it from its installed
+path or add its directory to `PATH` to use the examples below.
 
 ```sh
-qs ipc call TARGET ACTION [ARGUMENT]
+UwU-shell TARGET [ACTION [ARGUMENT...]]
+UwU-shell --help
 ```
 
 ### Panels and Settings
 
 | Target | Toggle command | Other actions |
 | --- | --- | --- |
-| Launcher | `qs ipc call launcher toggle` | `open`, `close`, `focus` |
-| Clipboard | `qs ipc call clipboard toggle` | `open`, `close`, `focus` |
-| Quick Settings | `qs ipc call quicksettings toggle` | `open`, `close`, `focus` |
-| Navbar | `qs ipc call navbar toggle` | `open`, `close`, `focus` |
-| Dashboard | `qs ipc call dashboard toggle` | `open`, `close`, `openPage` |
-| Volume and brightness | `qs ipc call edgelevels toggle` | `open`, `close` |
-| System tray | `qs ipc call tray toggle` | `open`, `close` |
-| Settings | `qs ipc call settings toggle` | `open`, `close`, `focus` |
-| Workspaces | `qs ipc call workspaces toggle` | `open`, `close`, `focus` |
+| Launcher | `UwU-shell launcher toggle` | `open`, `close`, `focus` |
+| Clipboard | `UwU-shell clipboard toggle` | `open`, `close`, `focus` |
+| Quick Settings | `UwU-shell quicksettings toggle` | `open`, `close`, `focus` |
+| Navbar | `UwU-shell navbar toggle` | `open`, `close`, `focus` |
+| Dashboard | `UwU-shell dashboard toggle` | `open`, `close`, `openPage` |
+| Volume and brightness | `UwU-shell edgelevels toggle` | `open`, `close` |
+| System tray | `UwU-shell tray toggle` | `open`, `close` |
+| Settings | `UwU-shell settings toggle` | `open`, `close`, `focus` |
+| Workspaces | `UwU-shell workspaces toggle` | `open`, `close`, `focus` |
 
 | Action | Command |
 | --- | --- |
-| Switch to a numbered workspace | `qs ipc call workspaces switchTo 2` |
-| Switch to a named workspace | `qs ipc call workspaces switchTo "name:Writing"` |
-| Switch to a special workspace | `qs ipc call workspaces switchTo "special:music"` |
-| Open a Settings page | `qs ipc call settings openPage appearance` |
-| Open the wallpaper picker | `qs ipc call settings chooseWallpaper` |
-| Open the profile photo picker | `qs ipc call settings chooseProfilePhoto` |
-| Remove the profile photo | `qs ipc call settings removeProfilePhoto` |
-| Open the Media tab | `qs ipc call dashboard openPage media` |
-| Open the Performance tab | `qs ipc call dashboard openPage performance` |
-| Open the Dashboard Notifications tab | `qs ipc call dashboard openPage notifications` |
+| Switch to a numbered workspace | `UwU-shell workspaces switchTo 2` |
+| Switch to a named workspace | `UwU-shell workspaces switchTo "name:Writing"` |
+| Switch to a special workspace | `UwU-shell workspaces switchTo "special:music"` |
+| Open a Settings page | `UwU-shell settings openPage appearance` |
+| Open the wallpaper picker | `UwU-shell settings chooseWallpaper` |
+| Open the profile photo picker | `UwU-shell settings chooseProfilePhoto` |
+| Remove the profile photo | `UwU-shell settings removeProfilePhoto` |
+| Open the Media tab | `UwU-shell dashboard openPage media` |
+| Open the Performance tab | `UwU-shell dashboard openPage performance` |
+| Open the Dashboard Notifications tab | `UwU-shell dashboard openPage notifications` |
 
 Settings page names are `appearance`, `network`, `bluetooth`, `sound`,
 `notifications`, `apps`, and `system`. Use Tab and Shift+Tab to reach the
@@ -330,19 +332,19 @@ use the same special-workspace closing behavior as clicking a card.
 
 | Action | Command |
 | --- | --- |
-| Switch between Light and Dark | `qs ipc call appearance toggleTheme` |
-| Pick a theme | `qs ipc call appearance setTheme dark` |
-| Toggle all edge hover | `qs ipc call appearance toggleEdgeHover` |
-| Disable all edge hover | `qs ipc call appearance disableEdgeHover` |
-| Enable all edge hover | `qs ipc call appearance enableEdgeHover` |
-| Toggle Compiz for panels and toasts | `qs ipc call appearance toggleCompiz` |
-| Set Compiz elasticity | `qs ipc call appearance setCompizElasticity 65` |
-| Set workspace opacity | `qs ipc call appearance setWorkspaceOpacity 63` |
-| Adjust workspace opacity | `qs ipc call -- appearance stepWorkspaceOpacity -5` |
-| Set workspace blur | `qs ipc call appearance setWorkspaceBlur 45` |
-| Adjust workspace blur | `qs ipc call -- appearance stepWorkspaceBlur -5` |
-| Pick a blue tint | `qs ipc call appearance setWorkspaceBlue azure` |
-| Set screen timeout in seconds | `qs ipc call appearance setScreenTimeout 300` |
+| Switch between Light and Dark | `UwU-shell appearance toggleTheme` |
+| Pick a theme | `UwU-shell appearance setTheme dark` |
+| Toggle all edge hover | `UwU-shell appearance toggleEdgeHover` |
+| Disable all edge hover | `UwU-shell appearance disableEdgeHover` |
+| Enable all edge hover | `UwU-shell appearance enableEdgeHover` |
+| Toggle Compiz for panels and toasts | `UwU-shell appearance toggleCompiz` |
+| Set Compiz elasticity | `UwU-shell appearance setCompizElasticity 65` |
+| Set workspace opacity | `UwU-shell appearance setWorkspaceOpacity 63` |
+| Adjust workspace opacity | `UwU-shell appearance stepWorkspaceOpacity -5` |
+| Set workspace blur | `UwU-shell appearance setWorkspaceBlur 45` |
+| Adjust workspace blur | `UwU-shell appearance stepWorkspaceBlur -5` |
+| Pick a blue tint | `UwU-shell appearance setWorkspaceBlue azure` |
+| Set screen timeout in seconds | `UwU-shell appearance setScreenTimeout 300` |
 
 Theme values are `light` and `dark`. Tint values are `sky`, `azure`, `indigo`, and `blue`. Screen timeout values are `0` (off), `60`, `180`, `300`, `600`,
 and `900`. Use a positive or negative delta to raise or lower a level.
@@ -351,41 +353,41 @@ and `900`. Use a positive or negative delta to raise or lower a level.
 
 | Action | Command |
 | --- | --- |
-| Toggle Internet | `qs ipc call controls toggleInternet` |
-| Toggle Wi-Fi | `qs ipc call controls toggleWifi` |
-| Toggle Bluetooth | `qs ipc call controls toggleBluetooth` |
-| Toggle hotspot | `qs ipc call controls toggleHotspot` |
-| Toggle airplane mode | `qs ipc call controls toggleAirplane` |
-| Set brightness | `qs ipc call controls setBrightness 60` |
-| Adjust brightness | `qs ipc call controls stepBrightness 5` |
-| Set output volume | `qs ipc call controls setVolume 40` |
-| Adjust output volume | `qs ipc call -- controls stepVolume -5` |
-| Toggle output mute | `qs ipc call controls toggleMute` |
-| Cycle audio outputs | `qs ipc call controls nextAudioOutput` |
-| Set microphone level | `qs ipc call controls setMicrophone 65` |
-| Adjust microphone level | `qs ipc call controls stepMicrophone 5` |
-| Toggle microphone mute | `qs ipc call controls toggleMicrophoneMute` |
-| Toggle battery saver | `qs ipc call controls toggleBatterySaver` |
-| Lock the session | `qs ipc call controls lock` |
-| Open connection profiles and VPN editor | `qs ipc call controls openConnections` |
-| Open Bluetooth manager | `qs ipc call controls openBluetoothManager` |
-| Open Flatpak permissions | `qs ipc call controls openFlatpakPermissions` |
-| Open Home | `qs ipc call controls openHome` |
-| Open Cache | `qs ipc call controls openCache` |
-| Open system updates | `qs ipc call controls openUpdates` |
+| Toggle Internet | `UwU-shell controls toggleInternet` |
+| Toggle Wi-Fi | `UwU-shell controls toggleWifi` |
+| Toggle Bluetooth | `UwU-shell controls toggleBluetooth` |
+| Toggle hotspot | `UwU-shell controls toggleHotspot` |
+| Toggle airplane mode | `UwU-shell controls toggleAirplane` |
+| Set brightness | `UwU-shell controls setBrightness 60` |
+| Adjust brightness | `UwU-shell controls stepBrightness 5` |
+| Set output volume | `UwU-shell controls setVolume 40` |
+| Adjust output volume | `UwU-shell controls stepVolume -5` |
+| Toggle output mute | `UwU-shell controls toggleMute` |
+| Cycle audio outputs | `UwU-shell controls nextAudioOutput` |
+| Set microphone level | `UwU-shell controls setMicrophone 65` |
+| Adjust microphone level | `UwU-shell controls stepMicrophone 5` |
+| Toggle microphone mute | `UwU-shell controls toggleMicrophoneMute` |
+| Toggle battery saver | `UwU-shell controls toggleBatterySaver` |
+| Lock the session | `UwU-shell controls lock` |
+| Open connection profiles and VPN editor | `UwU-shell controls openConnections` |
+| Open Bluetooth manager | `UwU-shell controls openBluetoothManager` |
+| Open Flatpak permissions | `UwU-shell controls openFlatpakPermissions` |
+| Open Home | `UwU-shell controls openHome` |
+| Open Cache | `UwU-shell controls openCache` |
+| Open system updates | `UwU-shell controls openUpdates` |
 
 ### Notifications
 
 | Action | Command |
 | --- | --- |
-| Open notification history | `qs ipc call notifications openHistory` |
-| Toggle Do Not Disturb | `qs ipc call notifications toggleDnd` |
-| Toggle saved session history | `qs ipc call notifications toggleHistory` |
-| Toggle notification sound | `qs ipc call notifications toggleSound` |
-| Toggle notifications from an app | `qs ipc call notifications toggleApp "App Name"` |
-| Clear notification history | `qs ipc call notifications clearHistory` |
-| Dismiss the latest notification | `qs ipc call notifications dismissLatest` |
-| Expand or collapse the stack | `qs ipc call notifications toggleStack` |
+| Open notification history | `UwU-shell notifications openHistory` |
+| Toggle Do Not Disturb | `UwU-shell notifications toggleDnd` |
+| Toggle saved session history | `UwU-shell notifications toggleHistory` |
+| Toggle notification sound | `UwU-shell notifications toggleSound` |
+| Toggle notifications from an app | `UwU-shell notifications toggleApp "App Name"` |
+| Clear notification history | `UwU-shell notifications clearHistory` |
+| Dismiss the latest notification | `UwU-shell notifications dismissLatest` |
+| Expand or collapse the stack | `UwU-shell notifications toggleStack` |
 
 Use the app name as shown in Settings. Hardware actions require the same
 devices and services as their on-screen controls.
@@ -393,35 +395,37 @@ devices and services as their on-screen controls.
 ### Hyprland binding examples
 
 For Hyprlang configuration, use the key combinations below as examples.
+Use the installed script's absolute path in the bindings if Hyprland's
+environment does not have `UwU-shell` on `PATH`.
 
 ```ini
-bind = SUPER, W, exec, qs ipc call workspaces toggle
-bind = SUPER, 2, exec, qs ipc call workspaces switchTo 2
-bind = SUPER, comma, exec, qs ipc call settings openPage appearance
-bind = SUPER SHIFT, H, exec, qs ipc call appearance toggleEdgeHover
-bind = , XF86AudioLowerVolume, exec, qs ipc call -- controls stepVolume -5
+bind = SUPER, W, exec, UwU-shell workspaces toggle
+bind = SUPER, 2, exec, UwU-shell workspaces switchTo 2
+bind = SUPER, comma, exec, UwU-shell settings openPage appearance
+bind = SUPER SHIFT, H, exec, UwU-shell appearance toggleEdgeHover
+bind = SUPER SHIFT, F11, exec, UwU-shell overlays toggle
+bind = , XF86AudioLowerVolume, exec, UwU-shell controls stepVolume -5
 ```
 
 For a Lua configuration, the equivalent examples are:
 
 ```lua
-hl.bind("SUPER + W", hl.dsp.exec_cmd("qs ipc call workspaces toggle"))
-hl.bind("SUPER + 2", hl.dsp.exec_cmd("qs ipc call workspaces switchTo 2"))
-hl.bind("SUPER + comma", hl.dsp.exec_cmd("qs ipc call settings openPage appearance"))
-hl.bind("SUPER + SHIFT + H", hl.dsp.exec_cmd("qs ipc call appearance toggleEdgeHover"))
-hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("qs ipc call -- controls stepVolume -5"))
+hl.bind("SUPER + W", hl.dsp.exec_cmd("UwU-shell workspaces toggle"))
+hl.bind("SUPER + 2", hl.dsp.exec_cmd("UwU-shell workspaces switchTo 2"))
+hl.bind("SUPER + comma", hl.dsp.exec_cmd("UwU-shell settings openPage appearance"))
+hl.bind("SUPER + SHIFT + H", hl.dsp.exec_cmd("UwU-shell appearance toggleEdgeHover"))
+hl.bind("SUPER + SHIFT + F11", hl.dsp.exec_cmd("UwU-shell overlays toggle"))
+hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("UwU-shell controls stepVolume -5"))
 ```
 
-If Quickshell uses a non-default source path, select that same configuration in
-the shortcut command:
+`UwU-shell` uses the configuration next to its `scripts/` directory by
+default. Pass `-p` to select an instance running a different configuration.
+Panel targets and `overlays` use `toggle` by default.
 
 ```sh
-qs -p /path/to/quickshell-source ipc call workspaces toggle
-/path/to/quickshell-source/scripts/UwU-shell -p /path/to/quickshell-source controls stepVolume -5
+UwU-shell -p /path/to/quickshell-source overlays toggle
+UwU-shell controls stepVolume -5
 ```
-
-`UwU-shell` uses `toggle` by default for panel targets and accepts explicit
-actions and arguments for control targets.
 
 ## Desktop notifications
 

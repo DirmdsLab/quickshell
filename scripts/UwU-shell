@@ -3,49 +3,78 @@
 set -euo pipefail
 
 usage() {
-    printf 'Usage: %s [-p CONFIG] TARGET [ACTION [ARG...]]\n' "$0" >&2
-    printf '       %s [-p CONFIG] --dmenu [-p PROMPT] [--no-custom]\n' "$0" >&2
-    printf 'Panel targets: launcher, clipboard, quicksettings, navbar, settings, workspaces\n' >&2
-    printf 'Control targets: appearance, controls, notifications\n' >&2
+    local name="${0##*/}"
+    printf 'Usage: %s [-p CONFIG] TARGET [ACTION [ARG...]]\n' "$name"
+    printf '       %s [-p CONFIG] overlays [toggle|disable|enable]\n' "$name"
+    printf '       %s [-p CONFIG] --dmenu [-p PROMPT] [--no-custom]\n' "$name"
+    printf 'Panels (default action: toggle): launcher, clipboard, quicksettings,\n'
+    printf '                                navbar, dashboard, edgelevels, tray, settings, workspaces\n'
+    printf 'Controls (action required): appearance, controls, notifications\n'
 }
 
-config_args=()
+fail() {
+    printf 'UwU-shell: %s\n' "$1" >&2
+    usage >&2
+    exit 2
+}
+
+config=
 if [[ "${1:-}" == -p || "${1:-}" == --path ]]; then
-    if [[ -z "${2:-}" ]]; then
-        usage
-        exit 2
-    fi
-    config_args=(-p "$2")
+    [[ -n "${2:-}" ]] || fail "Missing configuration path."
+    config="$2"
     shift 2
 fi
 
 target="${1:-}"
 case "$target" in
-    --dmenu|dmenu)
-        shift
-        if (( ${#config_args[@]} )); then
-            set -- --config "${config_args[1]}" "$@"
-        fi
-        exec "$(dirname -- "${BASH_SOURCE[0]}")/dmenu" "$@"
-        ;;
-    launcher|clipboard|quicksettings|navbar|settings|workspaces)
-        default_action=toggle
-        ;;
-    appearance|controls|notifications)
-        default_action=
-        ;;
-    *)
-        usage
-        exit 2
-        ;;
+    help|-h|--help) usage; exit 0 ;;
+    "") fail "Missing command target." ;;
 esac
 shift
 
-action="${1:-$default_action}"
-if [[ -z "$action" ]]; then
-    usage
-    exit 2
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -L "${BASH_SOURCE[0]}" && ! -f "$script_dir/../shell.qml" ]]; then
+    script_path="$(readlink -f -- "${BASH_SOURCE[0]}")"
+    script_dir="${script_path%/*}"
 fi
+if [[ -z "$config" && -f "$script_dir/../shell.qml" ]]; then
+    config="${script_dir%/*}"
+fi
+
+config_args=()
+if [[ -n "$config" ]]; then
+    config_args=(-p "$config")
+fi
+
+default_action=
+case "$target" in
+    --dmenu|dmenu)
+        if [[ -n "$config" ]]; then
+            set -- --config "$config" "$@"
+        fi
+        exec "$script_dir/dmenu" "$@"
+        ;;
+    overlays)
+        (( $# <= 1 )) || fail "The overlays command takes at most one action."
+        case "${1:-toggle}" in
+            toggle) set -- toggleOverlays ;;
+            disable) set -- disableOverlays ;;
+            enable) set -- enableOverlays ;;
+            *) fail "Unknown overlays action: $1" ;;
+        esac
+        target=appearance
+        ;;
+    launcher|clipboard|quicksettings|navbar|dashboard|edgelevels|tray|settings|workspaces)
+        default_action=toggle
+        ;;
+    appearance|controls|notifications) ;;
+    *)
+        fail "Unknown command target: $target"
+        ;;
+esac
+
+action="${1:-$default_action}"
+[[ -n "$action" ]] || fail "Missing action for $target."
 
 if (( $# )); then
     shift
