@@ -67,8 +67,8 @@ corner, and Navbar stays attached to the top-right corner throughout their
 animations. A closed panel uses no screen reservation, and the edge targets
 are transparent. Disable all edge triggers
 through **Settings → Appearance → Edge hover** or the appearance IPC actions
-below. This setting is saved and applies across monitors. Panel shortcuts stay
-available while hover is off.
+below. This setting is saved and applies across monitors. Panel shortcuts use
+the same screen edges whether edge hover is on or off.
 
 ### Pause overlays
 

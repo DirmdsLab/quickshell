@@ -10,7 +10,7 @@ FocusScope {
     property bool open: false
     property bool leftSide: false
     readonly property bool hovered: pointer.hovered
-    readonly property int cornerRadius: 24
+    readonly property int cornerRadius: 27
 
     width: 70
     height: parent ? Math.min(300, Math.max(100, parent.height - 72)) : 300
@@ -54,17 +54,54 @@ FocusScope {
                 height: root.height
                 rotation: root.leftSide ? 90 : -90
 
-                Rectangle {
+                Canvas {
+                    id: frame
+
                     anchors.fill: parent
                     z: -1
-                    radius: root.cornerRadius
-                    topLeftRadius: root.leftSide ? 0 : radius
-                    bottomLeftRadius: root.leftSide ? 0 : radius
-                    topRightRadius: root.leftSide ? radius : 0
-                    bottomRightRadius: root.leftSide ? radius : 0
-                    color: Theme.surfaceContainer
-                    border.width: 1
-                    border.color: Theme.outlineVariant
+                    antialiasing: true
+                    onAvailableChanged: if (available) requestPaint()
+                    onWidthChanged: requestPaint()
+                    onHeightChanged: requestPaint()
+
+                    Connections {
+                        target: Theme
+                        function onDarkChanged() { frame.requestPaint() }
+                    }
+
+                    Connections {
+                        target: root
+                        function onLeftSideChanged() { frame.requestPaint() }
+                    }
+
+                    onPaint: {
+                        const context = getContext("2d")
+                        // Fit the joins within the existing panel and shader bounds.
+                        const join = Math.min(9, width / 4, height / 4)
+                        const farEdge = height - join
+                        const radius = Math.min(root.cornerRadius, width - join, (farEdge - join) / 2)
+
+                        context.clearRect(0, 0, width, height)
+                        context.save()
+                        if (!root.leftSide) {
+                            context.translate(width, 0)
+                            context.scale(-1, 1)
+                        }
+
+                        context.beginPath()
+                        context.moveTo(0, 0)
+                        context.quadraticCurveTo(0, join, join, join)
+                        context.lineTo(width - radius, join)
+                        context.quadraticCurveTo(width, join, width, join + radius)
+                        context.lineTo(width, farEdge - radius)
+                        context.quadraticCurveTo(width, farEdge, width - radius, farEdge)
+                        context.lineTo(join, farEdge)
+                        context.quadraticCurveTo(0, farEdge, 0, height)
+                        context.closePath()
+                        context.fillStyle = Theme.surfaceContainer
+                        context.fill()
+                        context.restore()
+                    }
                 }
             }
         }

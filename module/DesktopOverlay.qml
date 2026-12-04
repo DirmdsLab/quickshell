@@ -66,9 +66,8 @@ PanelWindow {
     WlrLayershell.keyboardFocus: Preferences.overlaysPaused || !menu || launcherAuthorizing ? WlrKeyboardFocus.None
         : (!hoverOpened || menu === "launcher" || menu === "clipboard" || menu === "workspaces") ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
     color: "transparent"
-    visible: !Preferences.overlaysPaused && (Preferences.edgeHover || !!menu || launcher.visible || clipboard.visible
-        || dmenu.visible || quicksettings.visible || navbar.visible || workspaces.visible || dashboard.visible || edgeLevels.visible
-        || tray.visible)
+    // Keep the layer's screen geometry stable for shortcut openings.
+    visible: !Preferences.overlaysPaused
 
     function itemFor(name) {
         switch (name) {
@@ -290,6 +289,12 @@ PanelWindow {
     }
 
     mask: Region {
+        // An off-surface pixel keeps the input mask nonempty when it has no targets.
+        x: -1
+        y: -1
+        width: 1
+        height: 1
+
         Region {
             x: Math.round(launcherEdge.x)
             y: Math.round(launcherEdge.y)
