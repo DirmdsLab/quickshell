@@ -16,7 +16,7 @@ FloatingWindow {
     readonly property bool open: visible
     property string page: "appearance"
     readonly property var pages: [
-        { key: "appearance", title: "Appearance", glyph: "◐", tags: "theme wallpaper display brightness hover sleep workspace transparency tint opacity blue blur" },
+        { key: "appearance", title: "Appearance", glyph: "◐", tags: "theme wallpaper display brightness hover sleep workspace transparency tint opacity blue blur animation compiz elasticity magic lamp" },
         { key: "network", title: "Network & internet", glyph: "◉", tags: "wifi ethernet hotspot vpn airplane" },
         { key: "bluetooth", title: "Bluetooth", glyph: "ᛒ", tags: "connected devices pair scan" },
         { key: "sound", title: "Sound", glyph: "♫", tags: "volume audio mute microphone output speakers media artwork image gif" },
@@ -238,6 +238,41 @@ FloatingWindow {
                     text: Preferences.edgeHover ? "On" : "Off"
                     selected: Preferences.edgeHover
                     onClicked: Preferences.apply("edgeHover", !Preferences.edgeHover)
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: animationSettings.implicitHeight + 12
+                radius: 20
+                color: Theme.surfaceLow
+
+                ColumnLayout {
+                    id: animationSettings
+                    anchors.fill: parent
+                    anchors.margins: 6
+                    spacing: 4
+
+                    SettingRow {
+                        Layout.fillWidth: true
+                        label: "Compiz animation"
+                        detail: "Applies to hover panels and notifications. Off uses a smooth slide with a slight overshoot."
+
+                        ActionButton {
+                            text: Preferences.compizEnabled ? "On" : "Off"
+                            selected: Preferences.compizEnabled
+                            onClicked: Preferences.apply("compizEnabled", !Preferences.compizEnabled)
+                        }
+                    }
+
+                    LevelSlider {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 10
+                        Layout.rightMargin: 10
+                        label: "Elasticity"
+                        level: Preferences.compizElasticity
+                        onAdjusted: value => Preferences.setCompizElasticity(value)
+                    }
                 }
             }
 

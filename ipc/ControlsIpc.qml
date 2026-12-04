@@ -36,6 +36,14 @@ Item {
             Preferences.apply("edgeHover", true)
         }
 
+        function toggleCompiz(): void {
+            Preferences.apply("compizEnabled", !Preferences.compizEnabled)
+        }
+
+        function setCompizElasticity(percent: int): void {
+            Preferences.setCompizElasticity(percent)
+        }
+
         function setWorkspaceOpacity(percent: int): void {
             Preferences.setWorkspaceOpacity(percent)
         }

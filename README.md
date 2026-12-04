@@ -61,6 +61,15 @@ through **Settings → Appearance → Edge hover** or the appearance IPC actions
 below. This setting is saved and applies across monitors. Panel shortcuts stay
 available while hover is off.
 
+### Animation settings
+
+In **Settings → Appearance → Compiz animation**, set **Elasticity** from
+0% to 100%. At 100%, panels use the full Magic Lamp shape. Lower values blend
+in more of the smooth edge slide. At 0%, or when Compiz is off, panels and
+notification toasts use an edge slide with a small overshoot and settle.
+The toggle preserves the chosen elasticity. Workspace Overview and its
+window picker use their own full Magic Lamp animations.
+
 ## Dashboard and side controls
 
 The top-center panel uses the shared Magic Lamp opening and closing transition.
@@ -82,7 +91,7 @@ Notifications on that monitor appear below the panel while it is visible.
   `nvidia-smi` or Linux DRM and hwmon files. Unsupported readings use a dash
   for usage or an unavailable label for temperature.
 - **Notifications** shows the current shell session's notification history,
-  newest first. Use **Clear** on a row or **Clear all** above the list. This
+  newest first. Use **×** on a row or **Clear all** above the list. This
   history is shared with **Settings → Notifications**.
 
 The right-center panel shows two vertical sliders for output volume and
@@ -185,6 +194,8 @@ use the same special-workspace closing behavior as clicking a card.
 | Toggle all edge hover | `qs ipc call appearance toggleEdgeHover` |
 | Disable all edge hover | `qs ipc call appearance disableEdgeHover` |
 | Enable all edge hover | `qs ipc call appearance enableEdgeHover` |
+| Toggle Compiz for panels and toasts | `qs ipc call appearance toggleCompiz` |
+| Set Compiz elasticity | `qs ipc call appearance setCompizElasticity 65` |
 | Set workspace opacity | `qs ipc call appearance setWorkspaceOpacity 63` |
 | Adjust workspace opacity | `qs ipc call -- appearance stepWorkspaceOpacity -5` |
 | Set workspace blur | `qs ipc call appearance setWorkspaceBlur 45` |
@@ -279,7 +290,9 @@ notify-send "center atas"
 
 The island appears at the top center of the focused display and is up to 680
 logical pixels wide. When multiple notifications are active, the newest card
-sits in front and up to two cards peek out underneath. Use the notification
+sits in front and up to two cards peek out underneath. The first toast and
+the last closing toast animate with the whole stack. New cards entering an
+open, collapsed stack animate in front of the stack. Use the notification
 count to expand the stack and dismiss or act on an individual alert. UwU Shell needs
 the `org.freedesktop.Notifications` session D-Bus name. Stop any other
 notification daemon that owns the name, such as Dunst, Mako or SwayNotificationCenter,

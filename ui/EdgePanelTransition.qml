@@ -1,4 +1,5 @@
 import QtQuick
+import "../core"
 
 Item {
     id: root
@@ -18,6 +19,7 @@ Item {
     readonly property real panelHeight: parent ? parent.height : 0
     readonly property real mouthWidth: Math.min(96, panelWidth * 0.33)
     readonly property real mouthHeight: Math.min(14, panelHeight * 0.12)
+    readonly property real slideOvershoot: effect.slideOvershoot
     property real progress: open ? 1 : 0
 
     x: -leftBleed
@@ -36,6 +38,7 @@ Item {
         parent: root
         anchors.fill: parent
         progress: root.progress
+        elasticity: Preferences.panelElasticity
         fromBottom: root.fromBottom
         pinToCorner: root.pinToCorner
         cornerAnchor: Qt.point(root.leftBleed + (root.attachToLeft ? 0 : root.panelWidth),

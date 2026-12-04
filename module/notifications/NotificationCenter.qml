@@ -14,6 +14,8 @@ Item {
     property var knownApps: []
     property bool paused: false
     signal toastRequested()
+    signal toastStacked()
+    signal lastToastClosing(var notification)
 
     function clearHistory() { history = [] }
 
@@ -52,9 +54,12 @@ Item {
             return
         }
 
-        if (entries.length === 0)
+        const startingStack = entries.length === 0
+        if (startingStack)
             toastRequested()
         entries = [{ id: notification.id, notice: notification, lifetime: lifetime }].concat(entries)
+        if (!startingStack)
+            toastStacked()
 
         if (entries.length > 20)
             entries[entries.length - 1].notice.expire()
@@ -72,6 +77,8 @@ Item {
         const entry = entries.find(item => item.id === notificationId)
         if (!entry)
             return
+        if (entries.length === 1 && entry.notice)
+            lastToastClosing(entry.notice)
         entries = entries.filter(item => item.id !== notificationId)
         entry.lifetime.destroy()
     }

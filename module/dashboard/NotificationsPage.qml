@@ -45,7 +45,11 @@ ColumnLayout {
             }
 
             ActionButton {
-                text: "Clear"
+                Layout.preferredWidth: 34
+                Layout.preferredHeight: 34
+                leftPadding: 0
+                rightPadding: 0
+                text: "×"
                 Accessible.name: "Clear notification from " + entry.modelData.app
                 onClicked: root.center.removeFromHistory(entry.modelData.id)
             }

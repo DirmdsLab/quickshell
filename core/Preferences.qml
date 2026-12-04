@@ -10,6 +10,9 @@ Item {
 
     property string mode: "dark"
     property bool edgeHover: true
+    property bool compizEnabled: true
+    property int compizElasticity: 100
+    readonly property real panelElasticity: compizEnabled ? compizElasticity / 100 : 0
     property int workspaceOpacity: 63
     property int workspaceBlur: 0
     property string workspaceBlue: "azure"
@@ -34,6 +37,8 @@ Item {
         file.setText(JSON.stringify({
             mode: mode,
             edgeHover: edgeHover,
+            compizEnabled: compizEnabled,
+            compizElasticity: compizElasticity,
             workspaceOpacity: workspaceOpacity,
             workspaceBlur: workspaceBlur,
             workspaceBlue: workspaceBlue,
@@ -50,6 +55,11 @@ Item {
     function setWorkspaceOpacity(value) {
         if (Number.isFinite(value))
             apply("workspaceOpacity", Math.max(0, Math.min(100, Math.round(value))))
+    }
+
+    function setCompizElasticity(value) {
+        if (Number.isFinite(value))
+            apply("compizElasticity", Math.max(0, Math.min(100, Math.round(value))))
     }
 
     function setWorkspaceBlur(value) {
@@ -128,6 +138,10 @@ Item {
             mode = saved.mode === "light" ? "light" : "dark"
             if (typeof saved.edgeHover === "boolean")
                 edgeHover = saved.edgeHover
+            if (typeof saved.compizEnabled === "boolean")
+                compizEnabled = saved.compizEnabled
+            if (Number.isFinite(saved.compizElasticity))
+                compizElasticity = Math.max(0, Math.min(100, Math.round(saved.compizElasticity)))
             if (Number.isFinite(saved.workspaceOpacity))
                 workspaceOpacity = Math.max(0, Math.min(100, Math.round(saved.workspaceOpacity)))
             if (Number.isFinite(saved.workspaceBlur))

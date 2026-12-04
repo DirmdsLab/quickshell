@@ -13,6 +13,8 @@ layout(std140, binding = 0) uniform LampParameters {
     float bottomOrigin;
     float cornerPinned;
     vec2 cornerPosition;
+    float elasticity;
+    float slideOffset;
 } lamp;
 
 void main() {
@@ -45,6 +47,8 @@ void main() {
         y = lamp.cornerPosition.y + offset.y * heightScale * flex;
     }
 
+    vec2 slide = qt_Vertex.xy + vec2(0.0, lamp.slideOffset);
+    vec2 position = mix(slide, vec2(x, y), lamp.elasticity);
     qt_TexCoord0 = uv;
-    gl_Position = lamp.qt_Matrix * vec4(x, y, qt_Vertex.z, qt_Vertex.w);
+    gl_Position = lamp.qt_Matrix * vec4(position, qt_Vertex.z, qt_Vertex.w);
 }

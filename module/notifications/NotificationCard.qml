@@ -10,11 +10,13 @@ Rectangle {
     id: root
 
     property var notice: null
+    property var snapshot: null
     property int stackCount: 1
     signal expandRequested()
 
-    readonly property bool urgent: !!notice && notice.urgency === NotificationUrgency.Critical
-    readonly property var actions: notice ? notice.actions : []
+    readonly property var displayedNotice: notice || snapshot
+    readonly property bool urgent: !!displayedNotice && displayedNotice.urgency === NotificationUrgency.Critical
+    readonly property var actions: displayedNotice ? displayedNotice.actions : []
 
     implicitHeight: content.implicitHeight + 28
     height: implicitHeight
@@ -57,7 +59,7 @@ Rectangle {
 
                 PanelLabel {
                     Layout.fillWidth: true
-                    text: root.notice ? root.notice.appName || "Notification" : ""
+                    text: root.displayedNotice ? root.displayedNotice.appName || "Notification" : ""
                     color: root.urgent ? Theme.errorContainerText : Theme.surfaceVariantText
                     font.pixelSize: 11
                     elide: Text.ElideRight
@@ -65,7 +67,7 @@ Rectangle {
 
                 PanelLabel {
                     Layout.fillWidth: true
-                    text: root.notice ? root.notice.summary || "Notification" : ""
+                    text: root.displayedNotice ? root.displayedNotice.summary || "Notification" : ""
                     color: root.urgent ? Theme.errorContainerText : Theme.surfaceText
                     font.pixelSize: 15
                     font.weight: Font.DemiBold
@@ -95,7 +97,7 @@ Rectangle {
             Layout.fillWidth: true
             Layout.leftMargin: 51
             visible: text.length > 0
-            text: root.notice ? root.notice.body : ""
+            text: root.displayedNotice ? root.displayedNotice.body : ""
             color: root.urgent ? Theme.errorContainerText : Theme.surfaceVariantText
             wrapMode: Text.Wrap
             elide: Text.ElideRight
@@ -115,7 +117,7 @@ Rectangle {
                     required property var modelData
                     text: modelData.text || "Open"
                     width: Math.min(implicitWidth, parent.width)
-                    onClicked: modelData.invoke()
+                    onClicked: if (root.notice) modelData.invoke()
                 }
             }
         }
