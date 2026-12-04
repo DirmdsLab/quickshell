@@ -45,6 +45,15 @@ Item {
             result = reply
     }
 
+    function cancel() {
+        if (!requestDir || result)
+            return
+
+        finish("cancel")
+        if (owner)
+            owner.closeMenu("dmenu")
+    }
+
     onOwnerChanged: if (requestDir && !owner) finish("cancel")
 
     Connections {

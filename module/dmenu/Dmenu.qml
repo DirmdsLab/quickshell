@@ -15,6 +15,7 @@ PanelCard {
     property string answer: ""
     readonly property real transitionProgress: transition.progress
     readonly property int optionHeight: 48
+    readonly property real selectionElasticity: Preferences.panelElasticity
     readonly property var matches: {
         const terms = input.text.trim().toLowerCase().split(/\s+/)
         return options.filter(option => {
@@ -145,11 +146,39 @@ PanelCard {
                 model: root.matches
                 keyNavigationEnabled: false
                 boundsBehavior: Flickable.StopAtBounds
-                highlightMoveDuration: 180
+                highlightFollowsCurrentItem: false
 
-                highlight: Rectangle {
-                    radius: 18
-                    color: Theme.secondaryContainer
+                highlight: Item {
+                    id: selection
+
+                    readonly property real rowY: choices.currentItem?.y ?? 0
+                    width: choices.width
+                    height: root.optionHeight
+                    y: rowY
+                    visible: !!choices.currentItem
+
+                    Behavior on y {
+                        id: selectionMotion
+                        enabled: root.open && root.transitionProgress >= 0.995
+                            && Math.abs(selectionMotion.targetValue - selection.y) <= selection.height * 3
+
+                        NumberAnimation {
+                            duration: 150 + Math.round(110 * root.selectionElasticity)
+                            easing.type: root.selectionElasticity > 0 ? Easing.OutBack : Easing.OutCubic
+                            easing.overshoot: 1.8 * root.selectionElasticity
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: 18
+                        color: Theme.secondaryContainer
+                        transform: Scale {
+                            origin.y: selection.height / 2
+                            yScale: 1 + root.selectionElasticity * Math.min(0.18,
+                                Math.abs(selection.rowY - selection.y) / 270)
+                        }
+                    }
                 }
 
                 delegate: Item {
@@ -172,11 +201,33 @@ PanelCard {
                         font.pixelSize: 15
                         font.weight: Font.Medium
                         elide: Text.ElideRight
+                        transformOrigin: Item.Left
+                        scale: optionTap.pressed ? 0.97 : 1
+
+                        Behavior on scale {
+                            NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
+                        }
                     }
 
                     TapHandler {
+                        id: optionTap
                         onTapped: root.submit(option.modelData)
                     }
+                }
+            }
+
+            HoverHandler {
+                id: selectionPointer
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                enabled: root.open && root.transitionProgress >= 0.995
+
+                onPointChanged: {
+                    if (!selectionPointer.hovered || choices.moving)
+                        return
+                    const index = choices.indexAt(selectionPointer.point.position.x + choices.contentX,
+                        selectionPointer.point.position.y + choices.contentY)
+                    if (index >= 0)
+                        choices.currentIndex = index
                 }
             }
 

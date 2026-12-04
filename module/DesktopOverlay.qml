@@ -22,7 +22,7 @@ PanelWindow {
     required property bool settingsOpen
     required property var notificationCenter
     property bool notificationHovered: false
-    signal activated()
+    signal activated(string panelName)
     signal settingsRequested(string page)
     signal lyricsRequested(string selectedSource, string currentSource)
     signal dmenuFinished(bool accepted, string value)
@@ -37,7 +37,7 @@ PanelWindow {
     readonly property bool launcherAuthorizing: menu === "launcher" && launcher.bootNextAuthorizing
     readonly property bool dmenuRequested: menu === "dmenu" || pendingBottomMenu === "dmenu"
     readonly property bool edgesEnabled: Preferences.edgeHover && !settingsOpen
-        && !workspaces.visible && !launcherAuthorizing && !dmenuRequested
+        && !workspaces.visible && !launcherAuthorizing
     readonly property bool modalLauncher: menu === "launcher" && launcher.modalInteraction
     readonly property int dashboardInset: dashboard.visible ? Math.ceil(dashboard.height + 4) : 0
     readonly property bool overMenu: {
@@ -126,13 +126,18 @@ PanelWindow {
     }
 
     function openMenu(name, viaHover) {
-        if (launcherAuthorizing || (dmenuRequested && name !== "dmenu"))
+        if (launcherAuthorizing)
             return
 
         const bottomMenu = isBottomMenu(name)
         const switchingBottomMenus = bottomMenu && isBottomMenu(menu)
-        if (viaHover && (settingsOpen || modalLauncher || (menu && !hoverOpened && !switchingBottomMenus)))
+        const interruptingDmenu = name !== "dmenu" && dmenuRequested
+        if (viaHover && (settingsOpen || modalLauncher
+            || (menu && !hoverOpened && !switchingBottomMenus && !interruptingDmenu)))
             return
+
+        if (interruptingDmenu)
+            closeMenu("dmenu")
 
         if (menu === name) {
             if (!viaHover) {
@@ -158,7 +163,7 @@ PanelWindow {
         clearBottomRequest()
         closeDelay.stop()
         grabReady = false
-        activated()
+        activated(name)
         menu = name
         hoverOpened = viaHover
         if (previous)
@@ -518,7 +523,7 @@ PanelWindow {
             if (workspaces.open) {
                 root.workspaceHoverArmed = false
                 workspaces.hide()
-            } else if (!root.modalLauncher && (!root.menu || root.hoverOpened)) {
+            } else if (!root.modalLauncher && (!root.menu || root.hoverOpened || root.dmenuRequested)) {
                 root.workspaceHoverArmed = false
                 root.openMenu("workspaces", true)
             }

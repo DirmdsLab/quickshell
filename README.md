@@ -99,9 +99,12 @@ ANSWER=$(printf '%s\n' unlock justunlock |
     "$MENU" --dmenu --prompt "Select a tablet action" --no-custom)
 ```
 
-Type to filter the options, use **↑/↓** to move, and press **Enter** or click
-a row to choose it. When custom responses are allowed, **Shift+Enter**
-submits the typed text directly. **Escape** cancels the prompt.
+Type to filter the options, move the pointer or press **↑/↓** to highlight a
+row, and press **Enter** or click to choose it. The highlight stretches and
+settles according to **Compiz animation → Elasticity**. When custom responses
+are allowed, **Shift+Enter** submits the typed text directly. **Escape**
+cancels the prompt. Opening another overlay through its shortcut or the
+screen edge cancels an active script prompt.
 The command exits with `0` on selection, `1` on cancellation, or `2` if the
 request fails. Only a successful selection writes to stdout. A second caller
 receives an error while a prompt is active. Use

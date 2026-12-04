@@ -27,12 +27,15 @@ ShellRoot {
     readonly property var commandOverlay: activeOverlay?.hasActiveInteraction ? activeOverlay : preferredOverlay
 
     function openSettings(page) {
+        dmenuRequests.cancel()
         if (root.activeOverlay?.hasActiveInteraction)
             root.activeOverlay.dismissPanels()
         settingsWindow.showSection(page)
     }
 
-    function activate(window) {
+    function activate(window, panelName) {
+        if (panelName !== "dmenu")
+            dmenuRequests.cancel()
         if (root.activeOverlay !== window && root.activeOverlay?.hasActiveInteraction)
             root.activeOverlay.dismissPanels()
         root.activeOverlay = window
@@ -81,6 +84,7 @@ ShellRoot {
     }
 
     DmenuIpc {
+        id: dmenuRequests
         overlay: root.preferredOverlay || null
     }
 
@@ -163,7 +167,7 @@ ShellRoot {
             settingsOpen: settingsWindow.open
             notificationCenter: notifications
             notificationHovered: toastIsland.toastHovered && toastIsland.notificationScreen?.name === overlay.screen?.name
-            onActivated: root.activate(overlay)
+            onActivated: panelName => root.activate(overlay, panelName)
             onSettingsRequested: page => root.openSettings(page)
             onLyricsRequested: (selectedSource, currentSource) => lyricsWindow.openFor(selectedSource, currentSource)
         }
