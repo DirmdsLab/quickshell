@@ -23,6 +23,7 @@ Item {
     property int screenTimeout: 0
     property string networkSpeedUnit: "Mbps"
     property int performanceIntervalMs: 2000
+    property string performanceGpu: ""
     readonly property int minimumPerformanceIntervalMs: 500
     readonly property int maximumPerformanceIntervalMs: 10000
     property var mutedApps: []
@@ -90,6 +91,7 @@ Item {
             screenTimeout: screenTimeout,
             networkSpeedUnit: networkSpeedUnit,
             performanceIntervalMs: performanceIntervalMs,
+            performanceGpu: performanceGpu,
             mutedApps: mutedApps,
             hasProfilePhoto: hasProfilePhoto,
             profilePhotoInAssets: profilePhotoInAssets,
@@ -314,6 +316,8 @@ Item {
                 performanceIntervalMs = Math.max(minimumPerformanceIntervalMs,
                     Math.min(maximumPerformanceIntervalMs, Math.round(saved.performanceIntervalMs)))
             }
+            if (typeof saved.performanceGpu === "string")
+                performanceGpu = saved.performanceGpu
             if (Array.isArray(saved.mutedApps))
                 mutedApps = saved.mutedApps.filter(app => typeof app === "string")
             return true

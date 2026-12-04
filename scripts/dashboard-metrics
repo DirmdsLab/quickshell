@@ -122,5 +122,8 @@ case "${1:-}" in
         cpu_temperature || true
         gpu_metrics || true
         ;;
+    gpu)
+        gpu_metrics
+        ;;
     *) exit 2 ;;
 esac

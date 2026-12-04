@@ -7,6 +7,7 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import "../../core"
+import "../../core/GpuMetrics.js" as GpuMetrics
 import "../../ui"
 
 ColumnLayout {
@@ -24,6 +25,13 @@ ColumnLayout {
     }
 
     property var specs: ({})
+    property var gpuDevices: []
+    readonly property var gpuChoices: [{ key: "", label: "Automatic" }].concat(gpuDevices.map((device, index) => ({
+        key: device.key,
+        label: device.id ? device.name + " · " + device.id
+            : gpuDevices.some(other => other !== device && other.name === device.name)
+                ? device.name + " · " + (index + 1) : device.name
+    })))
     readonly property string loginName: specs.username || Quickshell.env("USER") || ""
     readonly property string displayName: specs.displayName || loginName || "Local user"
 
@@ -43,6 +51,18 @@ ColumnLayout {
                     info[line.slice(0, separator)] = line.slice(separator + 1)
             }
             root.specs = info
+        }
+    }
+
+    Process {
+        id: gpuScan
+        command: ["bash", Quickshell.shellPath("scripts/dashboard-metrics"), "gpu"]
+        running: true
+        stdout: StdioCollector { id: gpuReport }
+
+        onExited: (code, status) => {
+            if (code === 0 && status === 0)
+                root.gpuDevices = GpuMetrics.read(gpuReport.text)
         }
     }
 
@@ -164,6 +184,24 @@ ColumnLayout {
         Layout.fillWidth: true
         label: "Graphics"
         detail: root.specs.graphics || "Unavailable"
+    }
+
+    SettingRow {
+        Layout.fillWidth: true
+        label: "Performance GPU"
+        detail: gpuScan.running ? "Detecting graphics adapters…"
+            : root.gpuDevices.length ? "Adapter shown in Dashboard → Performance." : "No GPU metrics detected."
+
+        ChoiceBox {
+            Layout.preferredWidth: 215
+            Accessible.name: "Performance GPU"
+            enabled: root.gpuDevices.length > 0
+            textRole: "label"
+            valueRole: "key"
+            model: root.gpuChoices
+            currentIndex: Math.max(0, root.gpuChoices.findIndex(choice => choice.key === Preferences.performanceGpu))
+            onActivated: index => Preferences.apply("performanceGpu", root.gpuChoices[index].key)
+        }
     }
 
     SettingRow {

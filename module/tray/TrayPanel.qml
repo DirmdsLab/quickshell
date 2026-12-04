@@ -5,7 +5,6 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Hyprland
-import Quickshell.Io
 import Quickshell.Services.SystemTray
 import "../../core"
 import "../../ui"
@@ -14,185 +13,117 @@ PanelCard {
     id: root
 
     signal windowRequested(string workspace, string address)
-    property SystemTrayItem selectedApp: null
-    property var submenus: []
-    property string discordProcess: ""
-    property bool sunshineRunning: false
-    readonly property var nativeApps: SystemTray.items.values
-    readonly property var discordWindow: {
-        const windows = Hyprland.toplevels.values.filter(window => window.workspace?.name && window.address
-            && root.appKind([window.lastIpcObject?.class, window.lastIpcObject?.initialClass,
-                window.wayland?.appId].filter(Boolean).join(" ")) === "discord")
-        return windows.find(window => window.activated) || windows[0] || null
-    }
-    readonly property var apps: {
-        const detected = nativeApps.filter(Boolean).map(item => ({
-            item: item,
-            kind: appKind([item.title, item.tooltipTitle, item.id].join(" ")),
-            name: item.title || item.tooltipTitle || item.id || "Background app",
-            icon: item.icon
-        }))
-        if ((discordWindow || discordProcess) && !detected.some(entry => entry.kind === "discord")) {
-            const desktop = desktopEntry(discordProcess || "discord")
-            detected.push({
-                kind: "discord",
-                name: desktop?.name || "Discord",
-                icon: iconFor(desktop, "discord")
-            })
-        }
-        if (sunshineRunning && !detected.some(entry => entry.kind === "sunshine")) {
-            detected.push({
-                kind: "sunshine",
-                name: "Sunshine",
-                icon: iconFor(desktopEntry("sunshine"), "sunshine")
-            })
-        }
-        return detected
-    }
-    readonly property bool showingMenu: !!selectedApp && selectedApp.hasMenu
-    readonly property var currentMenu: submenus.length ? submenus[submenus.length - 1] : appMenu
-    readonly property int appCount: apps.length
-    readonly property int rowCount: showingMenu ? currentMenu.children.values.length : appCount
-    readonly property int appColumns: width >= 310 ? 3 : 2
-    readonly property int bodyHeight: showingMenu ? Math.min(rowCount, 5) * 46
-        : Math.min(3, Math.ceil(appCount / appColumns)) * 88
+    property SystemTrayItem menuApp: null
+    readonly property bool showingMenu: !!menuApp && menuApp.hasMenu
+    readonly property int columns: Math.max(1, Math.floor((width - 28) / 48))
+    readonly property int bodyHeight: showingMenu ? menuView.bodyHeight
+        : Math.max(1, Math.min(3, Math.ceil(appList.count / columns))) * 48
 
     anchors.left: parent.left
     anchors.bottom: parent.bottom
     attachToLeft: true
     attachToBottom: true
     outlineFrame: false
-    width: parent ? Math.max(1, Math.min(364, parent.width - 20)) : 364
-    height: Math.min(parent ? Math.max(1, parent.height - 12) : 360, 72 + Math.max(54, bodyHeight))
-
-    onVisibleChanged: {
-        if (!visible)
-            selectedApp = null
-    }
+    width: Math.max(1, Math.min(parent.width - 20,
+        showingMenu ? 354 : 28 + 48 * Math.max(4, Math.min(appList.count, 7))))
+    height: Math.max(1, Math.min(parent.height - 12, 76 + bodyHeight))
 
     onOpenChanged: {
-        if (open && Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE"))
-            Hyprland.refreshToplevels()
-    }
-
-    onShowingMenuChanged: {
-        if (menuList)
-            menuList.positionViewAtBeginning()
-        if (!showingMenu) {
-            const oldMenus = submenus
-            submenus = []
-            for (const submenu of oldMenus.reverse())
-                submenu.destroy()
+        if (open) {
+            menuApp = null
+            if (Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE"))
+                Hyprland.refreshToplevels()
         }
     }
+    onVisibleChanged: if (!visible) menuApp = null
 
-    function appKind(identity) {
-        if (/(^|[^a-z])discord(?:canary|ptb)?([^a-z]|$)/i.test(identity))
-            return "discord"
-        if (/(^|[^a-z])sunshine([^a-z]|$)/i.test(identity))
-            return "sunshine"
+    function iconSource(source) {
+        const prefix = "image://icon/"
+        if (!source.startsWith(prefix))
+            return source
+
+        const [name, path] = source.slice(prefix.length).split("?path=", 2)
+        if (name.startsWith("/"))
+            return "file://" + name
+        if (Quickshell.hasThemeIcon(name))
+            return source
+        if (path)
+            return "file:///" + path.replace(/^\/+|\/+$/g, "") + "/" + name.split("/").pop()
         return ""
     }
 
-    function desktopEntry(name) {
-        const entries = DesktopEntries.applications.values
-        return entries.find(entry => entry.id.toLowerCase().replace(/\.desktop$/, "") === name)
-            || entries.find(entry => entry.id.toLowerCase().replace(/\.desktop$/, "").endsWith("." + name))
-            || null
+    function identityKeys(values) {
+        const keys = []
+        for (const value of values) {
+            if (!value)
+                continue
+            const name = String(value).trim().toLowerCase()
+                .replace(/^(?:appindicator|statusnotifieritem)[-_. ]+/, "")
+            const base = name.replace(/\.desktop$/, "")
+            const tail = (base.match(/^(?:org|com|net|io|dev)\..+\.([^.]+)$/) || [])[1]
+            for (const part of [name, base, tail]) {
+                if (!part)
+                    continue
+                const key = part.replace(/(?:[-_. ]+(?:status[-_. ]*icon|tray(?:[-_. ]*icon)?|indicator|symbolic)(?:[-_. ]+\d+)?)+$/, "")
+                    .replace(/[^a-z0-9]/g, "")
+                if (key && !/^(app|application|desktop|tray|indicator|status|service)$/.test(key) && !keys.includes(key))
+                    keys.push(key)
+            }
+        }
+        return keys
     }
 
-    function iconFor(entry, fallback) {
-        const icon = entry?.icon || fallback
+    function desktopEntry(app) {
+        const direct = app.id ? DesktopEntries.byId(app.id) : null
+        if (direct)
+            return direct
+
+        const entries = DesktopEntries.applications.values
+        const keys = identityKeys([app.id, app.title, app.tooltipTitle])
+        return entries.find(entry => identityKeys([entry.id, entry.startupClass, entry.name])
+            .some(key => keys.includes(key))) || null
+    }
+
+    function desktopIcon(entry) {
+        const icon = entry?.icon || ""
+        if (!icon)
+            return ""
         return icon.startsWith("/") ? "file://" + icon : Quickshell.iconPath(icon, true)
     }
 
-    function activateRow(entry) {
-        if (entry.item) {
-            activateApp(entry.item)
-            return
-        }
-
-        root.hide()
-        if (entry.kind === "sunshine") {
-            Quickshell.execDetached(["xdg-open", "https://localhost:47990"])
-        } else if (discordWindow) {
-            root.windowRequested(discordWindow.workspace.name, discordWindow.address)
-        } else if (entry.kind === "discord") {
-            const name = discordProcess || "discord"
-            const desktop = desktopEntry(name)
-            if (desktop)
-                desktop.execute()
-            else
-                Quickshell.execDetached([name])
-        }
+    function openMenu(app) {
+        if (open && app.hasMenu)
+            menuApp = app
     }
 
-    Timer {
-        interval: 3000
-        running: root.open
-        triggeredOnStart: true
-        repeat: true
-        onTriggered: if (!appScan.running) appScan.running = true
-    }
-
-    Process {
-        id: appScan
-        command: ["bash", Quickshell.shellPath("scripts/tray-apps")]
-        stdout: SplitParser {
-            onRead: line => {
-                if (line.startsWith("discord="))
-                    root.discordProcess = line.slice(8).trim()
-                else if (line.startsWith("sunshine="))
-                    root.sunshineRunning = line.trim() === "sunshine=sunshine"
-            }
-        }
-    }
-
-    function activateApp(app) {
-        if (app.onlyMenu)
-            openAppMenu(app)
-        else
+    function activateApp(app, desktop) {
+        const keys = identityKeys([app.id, desktop?.id, desktop?.startupClass, desktop?.name,
+            app.title, app.tooltipTitle])
+        const windows = Hyprland.toplevels.values.filter(window => window.workspace?.name && window.address
+            && window.lastIpcObject?.mapped !== false
+            && identityKeys([window.wayland?.appId, window.lastIpcObject?.initialClass,
+                window.lastIpcObject?.class]).some(key => keys.includes(key)))
+        const window = windows.find(candidate => candidate.activated)
+            || windows.reduce((recent, candidate) => {
+                const order = candidate.lastIpcObject?.focusHistoryID
+                const best = recent?.lastIpcObject?.focusHistoryID
+                return !recent || (order >= 0 && (!(best >= 0) || order < best)) ? candidate : recent
+            }, null)
+        if (window) {
+            hide()
+            windowRequested(window.workspace.name, window.address)
+        } else if (app.hasMenu && (app.onlyMenu || keys.includes("sunshine"))) {
+            openMenu(app)
+        } else if (!app.onlyMenu) {
+            hide()
             app.activate()
-    }
-
-    function openAppMenu(app) {
-        if (app.hasMenu)
-            selectedApp = app
-    }
-
-    function enterSubmenu(entry) {
-        const submenu = submenuComponent.createObject(root, { menu: entry, title: entry.text })
-        if (submenu) {
-            submenus = submenus.concat([submenu])
-            menuList.positionViewAtBeginning()
         }
-    }
-
-    function back() {
-        if (!submenus.length) {
-            selectedApp = null
-            return
-        }
-        const submenu = currentMenu
-        submenus = submenus.slice(0, -1)
-        submenu.destroy()
-        menuList.positionViewAtBeginning()
-    }
-
-    QsMenuOpener {
-        id: appMenu
-        menu: root.showingMenu ? root.selectedApp.menu : null
-    }
-
-    Component {
-        id: submenuComponent
-        QsMenuOpener { property string title: "" }
     }
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 15
-        spacing: 9
+        anchors.margins: 14
+        spacing: 8
 
         RowLayout {
             Layout.fillWidth: true
@@ -201,16 +132,13 @@ PanelCard {
                 visible: root.showingMenu
                 glyph: "back"
                 label: "Back"
-                onClicked: root.back()
+                onClicked: menuView.back()
             }
 
             PanelLabel {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                text: root.showingMenu
-                    ? (root.submenus.length ? root.currentMenu.title
-                        : root.selectedApp.title || root.selectedApp.id || "App menu")
-                    : "System tray"
+                text: root.showingMenu ? menuView.heading : "System tray"
                 font.pixelSize: 23
                 font.weight: Font.Medium
                 elide: Text.ElideRight
@@ -226,11 +154,10 @@ PanelCard {
         PanelLabel {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: root.rowCount === 0
-            text: root.showingMenu ? "No actions available." : "No tray apps."
+            visible: !root.showingMenu && appList.count === 0
+            text: "No tray apps."
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
-            wrapMode: Text.Wrap
             muted: true
         }
 
@@ -240,144 +167,111 @@ PanelCard {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 0
-            visible: !root.showingMenu && root.rowCount > 0
+            visible: !root.showingMenu && count > 0
             clip: true
-            cellWidth: width / root.appColumns
-            cellHeight: 88
+            cellWidth: width / root.columns
+            cellHeight: 48
             boundsBehavior: Flickable.StopAtBounds
-            model: root.apps
+            model: SystemTray.items
+            keyNavigationEnabled: false
 
             ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
             delegate: Item {
-                id: appRow
+                id: trayItem
 
-                required property var modelData
+                required property SystemTrayItem modelData
+                readonly property var desktop: root.desktopEntry(modelData)
+                readonly property string appName: modelData.title || modelData.tooltipTitle || modelData.id || "Tray app"
+                readonly property string packagedIcon: root.desktopIcon(desktop)
+                readonly property string originalIcon: root.iconSource(modelData.icon)
+                property string failedPackagedIcon: ""
                 width: appList.cellWidth
                 height: appList.cellHeight
+                activeFocusOnTab: true
 
-                ActionButton {
-                    id: appButton
+                Keys.onReturnPressed: root.activateApp(modelData, desktop)
+                Keys.onEnterPressed: root.activateApp(modelData, desktop)
+                Keys.onSpacePressed: root.activateApp(modelData, desktop)
+                Keys.onMenuPressed: root.openMenu(modelData)
+
+                Accessible.role: Accessible.Button
+                Accessible.name: appName
+                Accessible.onPressAction: root.activateApp(modelData, desktop)
+
+                Rectangle {
                     anchors.fill: parent
-                    anchors.margins: 4
-                    leftPadding: 7
-                    rightPadding: 7
-                    topPadding: 14
-                    bottomPadding: 8
-                    text: appRow.modelData.name
-                    onClicked: root.activateRow(appRow.modelData)
+                    anchors.margins: 3
+                    radius: 14
+                    color: iconPointer.pressed ? Theme.surfaceHighest
+                        : iconPointer.containsMouse ? Theme.surfaceHigh : "transparent"
+                    border.width: trayItem.activeFocus ? 2 : 0
+                    border.color: Theme.primary
+                }
 
-                    contentItem: ColumnLayout {
-                        spacing: 6
-
-                        Item {
-                            Layout.alignment: Qt.AlignHCenter
-                            Layout.preferredWidth: 30
-                            Layout.preferredHeight: 30
-
-                            Image {
-                                id: appIcon
-                                anchors.fill: parent
-                                source: appRow.modelData.icon || ""
-                                sourceSize: Qt.size(28, 28)
-                                fillMode: Image.PreserveAspectFit
-                            }
-
-                            PanelLabel {
-                                anchors.centerIn: parent
-                                visible: appIcon.status !== Image.Ready
-                                text: appRow.modelData.name.slice(0, 1).toUpperCase()
-                                font.weight: Font.DemiBold
-                            }
-                        }
-
-                        PanelLabel {
-                            Layout.fillWidth: true
-                            horizontalAlignment: Text.AlignHCenter
-                            text: appButton.text
-                            font.weight: Font.DemiBold
-                            font.pixelSize: 12
-                            elide: Text.ElideRight
-                        }
-                    }
-
-                    TapHandler {
-                        enabled: !!appRow.modelData.item
-                        acceptedButtons: Qt.RightButton | Qt.MiddleButton
-                        onTapped: (eventPoint, button) => {
-                            if (button === Qt.RightButton)
-                                root.openAppMenu(appRow.modelData.item)
-                            else
-                                appRow.modelData.item.secondaryActivate()
-                        }
+                Image {
+                    id: appIcon
+                    anchors.centerIn: parent
+                    width: 28
+                    height: 28
+                    fillMode: Image.PreserveAspectFit
+                    asynchronous: false
+                    sourceSize: Qt.size(width, height)
+                    source: trayItem.packagedIcon && trayItem.packagedIcon !== trayItem.failedPackagedIcon
+                        ? trayItem.packagedIcon : trayItem.originalIcon
+                    onStatusChanged: {
+                        if (status === Image.Error && trayItem.packagedIcon !== trayItem.failedPackagedIcon)
+                            trayItem.failedPackagedIcon = trayItem.packagedIcon
                     }
                 }
 
-                MaterialIconButton {
-                    anchors.top: parent.top
-                    anchors.right: parent.right
-                    anchors.margins: 6
-                    width: 29
-                    height: 29
-                    visible: !!appRow.modelData.item && appRow.modelData.item.hasMenu
-                    glyph: "more"
-                    label: appRow.modelData.name + " menu"
-                    onClicked: root.openAppMenu(appRow.modelData.item)
+                MaterialIcon {
+                    anchors.centerIn: parent
+                    visible: appIcon.status === Image.Null || appIcon.status === Image.Error
+                    glyph: "apps"
                 }
+
+                MouseArea {
+                    id: iconPointer
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
+
+                    onClicked: mouse => {
+                        const app = trayItem.modelData
+                        if (mouse.button === Qt.RightButton)
+                            root.openMenu(app)
+                        else if (mouse.button === Qt.MiddleButton)
+                            app.secondaryActivate()
+                        else
+                            root.activateApp(app, trayItem.desktop)
+                    }
+
+                    onWheel: wheel => {
+                        const delta = wheel.angleDelta.x || wheel.angleDelta.y ? wheel.angleDelta : wheel.pixelDelta
+                        const horizontal = Math.abs(delta.x) > Math.abs(delta.y)
+                        const amount = horizontal ? delta.x : delta.y
+                        if (amount)
+                            trayItem.modelData.scroll(amount, horizontal)
+                    }
+                }
+
+                ToolTip.visible: iconPointer.containsMouse && !root.showingMenu
+                ToolTip.delay: 500
+                ToolTip.text: modelData.tooltipTitle || appName
             }
         }
 
-        ListView {
-            id: menuList
-
+        TrayMenu {
+            id: menuView
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 0
-            visible: root.showingMenu && root.rowCount > 0
-            clip: true
-            spacing: 5
-            boundsBehavior: Flickable.StopAtBounds
-            model: root.showingMenu ? root.currentMenu.children : null
-
-            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-
-            delegate: Item {
-                id: menuRow
-
-                required property QsMenuEntry modelData
-                width: menuList.width
-                height: modelData.isSeparator ? 9 : 40
-
-                Rectangle {
-                    visible: menuRow.modelData.isSeparator
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width
-                    height: 1
-                    color: Theme.outlineVariant
-                }
-
-                ActionButton {
-                    anchors.fill: parent
-                    flat: true
-                    visible: !menuRow.modelData.isSeparator
-                    enabled: menuRow.modelData.enabled
-                    text: {
-                        const entry = menuRow.modelData
-                        const check = entry.buttonType === QsMenuButtonType.None ? ""
-                            : entry.checkState === Qt.Checked ? "✓  "
-                            : entry.checkState === Qt.PartiallyChecked ? "−  " : "○  "
-                        return check + entry.text + (entry.hasChildren ? "  ›" : "")
-                    }
-                    onClicked: {
-                        if (menuRow.modelData.hasChildren) {
-                            root.enterSubmenu(menuRow.modelData)
-                        } else {
-                            menuRow.modelData.triggered()
-                            root.selectedApp = null
-                        }
-                    }
-                }
-            }
+            visible: root.showingMenu
+            app: root.showingMenu ? root.menuApp : null
+            onBackRequested: root.menuApp = null
+            onActionTaken: root.hide()
         }
     }
 }

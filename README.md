@@ -175,7 +175,9 @@ Notifications on that monitor appear below the panel while it is visible.
 - **Performance** shows CPU and GPU usage and temperature, VRAM usage and
   capacity, RAM, and root filesystem (`/`) usage. GPU percentages show the
   latest reading while the rings animate. The adapter name appears above the
-  meters with arrows to switch when the backend reports multiple GPUs.
+  meters. Select the adapter in **Settings → System → Performance GPU**.
+  **Automatic** uses the first adapter reported by the backend. The selection
+  is saved with the shell preferences.
   The panel uses NVTOP snapshots (`nvtop -s`) for utilization and falls back
   to `nvidia-smi` or Linux DRM and hwmon readings where available. Dedicated
   VRAM from the driver takes priority over the GPU memory reported by NVTOP.
@@ -206,12 +208,12 @@ interfaces while Navbar is open. Click either reading to switch between
 **Mbps** and **MB/s**, or choose the unit in **Settings → Network & internet →
 Navbar speed unit**. The unit is saved in `config-user.json`.
 
-The bottom-left Tray shows a grid of applications that register StatusNotifier icons.
-It also detects running Discord and Sunshine when they have no registered icon.
-The Discord fallback focuses its Hyprland window or opens the app. The Sunshine
-fallback opens the default web interface at `https://localhost:47990`.
-Right-click a registered tray item or choose its **More** icon to open its
-menu when available.
+The bottom-left Tray shows registered StatusNotifier items using their desktop
+application icons when available. Left-click focuses the matching Hyprland
+window or requests the app's primary action when it has no matching window.
+Menu-only apps and Sunshine open their menu when no window matches.
+Middle-click and scrolling are forwarded to the app. Right-click shows the
+app's actions in the tray, using the shell theme for submenus and toggle states.
 
 For media sources, start audio or video playback in Firefox with media controls
 enabled. To expose mpv on NixOS, add `pkgs.mpvScripts.mpris` to the scripts on
