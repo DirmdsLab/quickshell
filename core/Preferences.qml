@@ -27,6 +27,8 @@ Item {
     property int profilePhotoRevision: 0
     property string profilePhotoError: ""
     property string mediaArtwork: ""
+    property string spectrumArtworkMode: "source"
+    property string spectrumArtwork: ""
     property var storedConfig: ({})
     property bool writableConfig: false
     property bool savingConfig: false
@@ -68,7 +70,9 @@ Item {
             screenTimeout: screenTimeout,
             mutedApps: mutedApps,
             hasProfilePhoto: hasProfilePhoto,
-            mediaArtwork: mediaArtwork
+            mediaArtwork: mediaArtwork,
+            spectrumArtworkMode: spectrumArtworkMode,
+            spectrumArtwork: spectrumArtwork
         })
         const serialized = JSON.stringify(next, null, 2) + "\n"
         if (file.text() === serialized)
@@ -205,6 +209,9 @@ Item {
             hasProfilePhoto = saved.hasProfilePhoto === true
             if (typeof saved.mediaArtwork === "string" && saved.mediaArtwork.startsWith("file:///"))
                 mediaArtwork = saved.mediaArtwork
+            if (typeof saved.spectrumArtwork === "string" && saved.spectrumArtwork.startsWith("file:///"))
+                spectrumArtwork = saved.spectrumArtwork
+            spectrumArtworkMode = saved.spectrumArtworkMode === "custom" && !!spectrumArtwork ? "custom" : "source"
             if (timeoutOptions.includes(saved.screenTimeout))
                 screenTimeout = saved.screenTimeout
             if (Array.isArray(saved.mutedApps))

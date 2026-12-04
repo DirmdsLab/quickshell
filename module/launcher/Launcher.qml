@@ -1294,18 +1294,17 @@ Item {
 
                                 anchors.verticalCenter: parent.verticalCenter
 
-                                artwork: fallbackActive
+                                artwork: !root.visible ? "" : fallbackActive
                                     ? root.missingIconSource
-                                    : root.entryIconSource(
-                                        appDelegate.modelData
-                                    )
+                                    : root.entryIconSource(appDelegate.modelData)
 
                                 sourceSize.width: 34
                                 sourceSize.height: 34
 
                                 fillMode: Image.PreserveAspectFit
 
-                                asynchronous: true
+                                // Quickshell's theme icon provider returns QPixmap.
+                                asynchronous: false
                                 cache: true
 
                                 onStatusChanged: {

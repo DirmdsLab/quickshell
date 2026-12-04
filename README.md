@@ -24,6 +24,8 @@ the file by hand.
 
 The existing Launcher, Clipboard and boot menu entry points continue to use the
 same commands. Keep the executable permissions on the scripts in `scripts/`.
+Launcher loads desktop icons when it opens and requests system theme icons on
+the GUI thread to avoid the startup abort in Qt's background pixmap loader.
 
 Clipboard **Show more** loads up to ten older entries below the current list
 and keeps the viewport in place. New copies appear at the top when the
@@ -92,12 +94,17 @@ Notifications on that monitor appear below the panel while it is visible.
   follow a newly playing app. The list updates as players connect and disconnect.
   Play, pause, previous, next, and seek depend on the controls provided by the
   selected player.
-  The seek bar sends its command after the drag ends. Install CAVA with PipeWire input
-  support for live output audio. On NixOS, add `pkgs.cava` to
-  `environment.systemPackages`. The GIF follows MPRIS playback when CAVA is
-  unavailable. Set or clear the illustration in **Settings → Sound → Media
-  artwork**. The original file stays at its chosen location. The Media page
-  leaves the artwork area empty until an image or GIF is selected.
+  The seek bar sends its command after the drag ends. In **Settings → Sound →
+  Spectrum artwork**, **From source** uses the selected player's album art or
+  app icon. **Custom file** uses your own image or GIF in the visualizer, and
+  **Replace** changes the file. Choose **Media illustration** separately for the
+  optional image or GIF beside the controls. Both file settings keep the
+  original files at their chosen locations.
+  GIFs loop while the Media tab is open and sound is detected, then pause when
+  the output goes quiet. Install CAVA with PipeWire input for signal detection
+  and the live spectrum. On NixOS, add `pkgs.cava` to
+  `environment.systemPackages`. Without CAVA frames, the animation follows
+  active PipeWire output streams, or MPRIS playback when PipeWire is unavailable.
 - **Performance** shows CPU and GPU usage and temperature, plus RAM and root
   filesystem (`/`) usage, capacity, and percentages. The meters animate from
   zero to the first reading and ease between subsequent readings. CPU usage is

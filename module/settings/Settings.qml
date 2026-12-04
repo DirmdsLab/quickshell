@@ -361,14 +361,28 @@ FloatingWindow {
 
     FileDialog {
         id: mediaArtworkDialog
+        property bool forSpectrum: false
+
         title: "Choose an image or GIF"
         parentWindow: root.contentItem.Window.window
         fileMode: FileDialog.OpenFile
         nameFilters: ["Images and GIFs (*.png *.jpg *.jpeg *.webp *.gif *.bmp *.avif)"]
+
+        function choose(spectrum) {
+            forSpectrum = spectrum
+            open()
+        }
+
         onAccepted: {
             const source = selectedFile.toString()
-            if (source.startsWith("file:///"))
+            if (!source.startsWith("file:///"))
+                return
+            if (forSpectrum) {
+                Preferences.apply("spectrumArtwork", source)
+                Preferences.apply("spectrumArtworkMode", "custom")
+            } else {
                 Preferences.apply("mediaArtwork", source)
+            }
         }
     }
 
@@ -389,12 +403,41 @@ FloatingWindow {
 
             SettingRow {
                 Layout.fillWidth: true
-                label: "Media artwork"
-                detail: Preferences.mediaArtwork ? "Image or GIF selected" : "Choose an image or GIF for the Media tab."
+                label: "Spectrum artwork"
+                detail: "Image in the center of the audio visualizer."
+
+                ActionButton {
+                    text: "From source"
+                    selected: Preferences.spectrumArtworkMode === "source"
+                    onClicked: Preferences.apply("spectrumArtworkMode", "source")
+                }
+
+                ActionButton {
+                    text: "Custom file"
+                    selected: Preferences.spectrumArtworkMode === "custom"
+                    onClicked: {
+                        if (Preferences.spectrumArtwork)
+                            Preferences.apply("spectrumArtworkMode", "custom")
+                        else
+                            mediaArtworkDialog.choose(true)
+                    }
+                }
+
+                ActionButton {
+                    text: "Replace"
+                    visible: Preferences.spectrumArtworkMode === "custom"
+                    onClicked: mediaArtworkDialog.choose(true)
+                }
+            }
+
+            SettingRow {
+                Layout.fillWidth: true
+                label: "Media illustration"
+                detail: Preferences.mediaArtwork ? "Image or GIF selected" : "Optional image or GIF beside the media controls."
 
                 ActionButton {
                     text: "Choose file"
-                    onClicked: mediaArtworkDialog.open()
+                    onClicked: mediaArtworkDialog.choose(false)
                 }
 
                 ActionButton {

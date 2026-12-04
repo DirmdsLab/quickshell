@@ -7,6 +7,7 @@ import QtQuick.Effects
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Mpris
+import Quickshell.Services.Pipewire
 import "../../core"
 import "../../ui"
 
@@ -21,7 +22,8 @@ GridLayout {
     property var previousPlaying: []
     readonly property bool wide: width >= 515
     readonly property bool hasArtwork: !!Preferences.mediaArtwork
-    readonly property bool animatedArtwork: Preferences.mediaArtwork.toLowerCase().split(/[?#]/)[0].endsWith(".gif")
+    readonly property url coverSource: Preferences.spectrumArtworkMode === "custom" && Preferences.spectrumArtwork
+        ? Preferences.spectrumArtwork : player?.trackArtUrl || ""
     readonly property var players: {
         const connected = Mpris.players.values
         const result = []
@@ -57,13 +59,21 @@ GridLayout {
         ? Math.max(0, player.length) : 0
     readonly property bool canScrub: duration > 0 && !!player?.canSeek && !!player?.positionSupported
     readonly property bool canPlayOrPause: !!player && (player.isPlaying ? player.canPause : player.canPlay)
+    readonly property bool outputStreamActive: {
+        for (const group of outputLinks.linkGroups) {
+            if (group?.state === PwLinkState.Active && group.source?.isStream && group.source.audio)
+                return true
+        }
+        return false
+    }
     readonly property bool audible: root.active && !SystemState.muted && (!SystemState.sink || SystemState.volume > 0)
-        && (spectrumReady ? audioHold.running : players.some(candidate => candidate.isPlaying))
+        && (spectrumReady ? audioHold.running
+            : SystemState.sink && Pipewire.ready ? outputStreamActive : playingSources.length > 0)
     property real elapsed: 0
     property real pendingSeek: -1
     property string seekSource: ""
     property var seekTrack: null
-    property bool spectrumReady: false
+    readonly property bool spectrumReady: spectrumFrames.running
     property var bands: []
 
     columns: wide ? (hasArtwork ? 3 : 2) : 1
@@ -73,6 +83,16 @@ GridLayout {
     function playerName(candidate) {
         return candidate.identity || candidate.desktopEntry
             || candidate.dbusName.replace(/^org\.mpris\.MediaPlayer2\./, "")
+    }
+
+    function resolvePlayerIcon() {
+        if (!player)
+            return ""
+        const id = player.desktopEntry || player.dbusName.split(".")[3]
+        if (!id)
+            return ""
+        const icon = DesktopEntries.heuristicLookup(id)?.icon || id
+        return icon.startsWith("/") ? Qt.resolvedUrl(icon) : Quickshell.iconPath(icon, true)
     }
 
     function updatePosition() {
@@ -152,10 +172,14 @@ GridLayout {
         if (!active) {
             sourcesOpen = false
             cancelSeek()
-            bands = []
-            spectrumReady = false
-            audioHold.stop()
+            resetSpectrum()
         }
+    }
+
+    function resetSpectrum() {
+        bands = []
+        spectrumFrames.stop()
+        audioHold.stop()
     }
 
     Timer {
@@ -166,8 +190,18 @@ GridLayout {
         onTriggered: root.updatePosition()
     }
 
-    Timer { id: audioHold; interval: 280 }
+    Timer { id: audioHold; interval: 350 }
+    Timer { id: spectrumFrames; interval: 1000 }
     Timer { id: seekDelay; interval: 85; onTriggered: root.commitSeek() }
+
+    PwNodeLinkTracker {
+        id: outputLinks
+        node: root.active ? SystemState.sink : null
+    }
+
+    PwObjectTracker {
+        objects: outputLinks.linkGroups
+    }
 
     Process {
         id: spectrum
@@ -181,18 +215,14 @@ GridLayout {
                 const values = line.trim().split(";").filter(value => value !== "").map(Number)
                 if (values.length !== 32 || values.some(value => !Number.isFinite(value)))
                     return
-                root.spectrumReady = true
                 root.bands = values
-                if (values.some(value => value >= 3))
+                if (values.some(value => value > 0))
                     audioHold.restart()
+                spectrumFrames.restart()
             }
         }
         stderr: SplitParser { onRead: line => console.warn("Dashboard audio:", line) }
-        onExited: {
-            root.spectrumReady = false
-            root.bands = []
-            audioHold.stop()
-        }
+        onExited: root.resetSpectrum()
     }
 
     RowLayout {
@@ -292,10 +322,20 @@ GridLayout {
 
                 Text {
                     anchors.centerIn: parent
-                    visible: albumArt.status !== Image.Ready
+                    visible: albumArt.status !== Image.Ready && playerIcon.status !== Image.Ready
                     text: "♫"
                     color: Theme.secondaryContainerText
                     font.pixelSize: 35
+                }
+
+                Image {
+                    id: playerIcon
+                    anchors.centerIn: parent
+                    width: parent.width * 0.52
+                    height: width
+                    source: albumArt.status !== Image.Ready ? root.resolvePlayerIcon() : ""
+                    sourceSize: Qt.size(128, 128)
+                    fillMode: Image.PreserveAspectFit
                 }
 
                 Rectangle {
@@ -306,12 +346,12 @@ GridLayout {
                     layer.enabled: true
                 }
 
-                Image {
+                MediaArtwork {
                     id: albumArt
                     anchors.fill: parent
-                    source: root.player ? root.player.trackArtUrl : ""
-                    sourceSize: Qt.size(280, 280)
-                    asynchronous: true
+                    source: root.coverSource
+                    animate: root.audible
+                    decodeSize: Qt.size(280, 280)
                     fillMode: Image.PreserveAspectCrop
                     layer.enabled: true
                     layer.effect: MultiEffect {
@@ -461,24 +501,11 @@ GridLayout {
         Layout.preferredWidth: 156
         Layout.preferredHeight: root.wide ? 218 : 152
 
-        Image {
+        MediaArtwork {
             anchors.fill: parent
             anchors.margins: 5
-            source: root.hasArtwork && !root.animatedArtwork ? Preferences.mediaArtwork : ""
-            fillMode: Image.PreserveAspectFit
-            sourceSize: Qt.size(400, 400)
-            asynchronous: true
-        }
-
-        AnimatedImage {
-            anchors.fill: parent
-            anchors.margins: 5
-            source: root.hasArtwork && root.animatedArtwork ? Preferences.mediaArtwork : ""
-            fillMode: Image.PreserveAspectFit
-            sourceSize: Qt.size(400, 400)
-            cache: false
-            playing: root.hasArtwork && root.animatedArtwork
-            paused: !root.audible
+            source: Preferences.mediaArtwork
+            animate: root.audible
         }
     }
 }
