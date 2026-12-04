@@ -30,7 +30,6 @@ PanelCard {
             item: item,
             kind: appKind([item.title, item.tooltipTitle, item.id].join(" ")),
             name: item.title || item.tooltipTitle || item.id || "Background app",
-            subtitle: "",
             icon: item.icon
         }))
         if ((discordWindow || discordProcess) && !detected.some(entry => entry.kind === "discord")) {
@@ -38,7 +37,6 @@ PanelCard {
             detected.push({
                 kind: "discord",
                 name: desktop?.name || "Discord",
-                subtitle: discordWindow ? "Focus window" : "Open app",
                 icon: iconFor(desktop, "discord")
             })
         }
@@ -46,7 +44,6 @@ PanelCard {
             detected.push({
                 kind: "sunshine",
                 name: "Sunshine",
-                subtitle: "Open web interface",
                 icon: iconFor(desktopEntry("sunshine"), "sunshine")
             })
         }
@@ -56,14 +53,17 @@ PanelCard {
     readonly property var currentMenu: submenus.length ? submenus[submenus.length - 1] : appMenu
     readonly property int appCount: apps.length
     readonly property int rowCount: showingMenu ? currentMenu.children.values.length : appCount
+    readonly property int appColumns: width >= 310 ? 3 : 2
+    readonly property int bodyHeight: showingMenu ? Math.min(rowCount, 5) * 46
+        : Math.min(3, Math.ceil(appCount / appColumns)) * 88
 
     anchors.left: parent.left
     anchors.bottom: parent.bottom
     attachToLeft: true
     attachToBottom: true
-    width: parent ? Math.max(1, Math.min(340, parent.width - 20)) : 340
-    height: Math.min(parent ? Math.max(1, parent.height - 12) : 350,
-        68 + Math.max(54, Math.min(5, Math.max(appCount, rowCount)) * 53))
+    outlineFrame: false
+    width: parent ? Math.max(1, Math.min(364, parent.width - 20)) : 364
+    height: Math.min(parent ? Math.max(1, parent.height - 12) : 360, 72 + Math.max(54, bodyHeight))
 
     onVisibleChanged: {
         if (!visible)
@@ -191,16 +191,16 @@ PanelCard {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 14
-        spacing: 7
+        anchors.margins: 15
+        spacing: 9
 
         RowLayout {
             Layout.fillWidth: true
 
-            ActionButton {
+            MaterialIconButton {
                 visible: root.showingMenu
-                text: "‹"
-                Accessible.name: "Back"
+                glyph: "back"
+                label: "Back"
                 onClicked: root.back()
             }
 
@@ -211,9 +211,15 @@ PanelCard {
                     ? (root.submenus.length ? root.currentMenu.title
                         : root.selectedApp.title || root.selectedApp.id || "App menu")
                     : "System tray"
-                font.pixelSize: 17
-                font.weight: Font.DemiBold
+                font.pixelSize: 23
+                font.weight: Font.Medium
                 elide: Text.ElideRight
+            }
+
+            MaterialIconButton {
+                glyph: "close"
+                label: "Close tray"
+                onClicked: root.hide()
             }
         }
 
@@ -228,7 +234,7 @@ PanelCard {
             muted: true
         }
 
-        ListView {
+        GridView {
             id: appList
 
             Layout.fillWidth: true
@@ -236,34 +242,38 @@ PanelCard {
             Layout.minimumHeight: 0
             visible: !root.showingMenu && root.rowCount > 0
             clip: true
-            spacing: 5
+            cellWidth: width / root.appColumns
+            cellHeight: 88
             boundsBehavior: Flickable.StopAtBounds
             model: root.apps
 
             ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-            delegate: RowLayout {
+            delegate: Item {
                 id: appRow
 
                 required property var modelData
-                width: appList.width
-                height: 48
-                spacing: 5
+                width: appList.cellWidth
+                height: appList.cellHeight
 
                 ActionButton {
                     id: appButton
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    Layout.minimumWidth: 0
+                    anchors.fill: parent
+                    anchors.margins: 4
+                    leftPadding: 7
+                    rightPadding: 7
+                    topPadding: 14
+                    bottomPadding: 8
                     text: appRow.modelData.name
                     onClicked: root.activateRow(appRow.modelData)
 
-                    contentItem: RowLayout {
-                        spacing: 10
+                    contentItem: ColumnLayout {
+                        spacing: 6
 
                         Item {
-                            Layout.preferredWidth: 28
-                            Layout.preferredHeight: 28
+                            Layout.alignment: Qt.AlignHCenter
+                            Layout.preferredWidth: 30
+                            Layout.preferredHeight: 30
 
                             Image {
                                 id: appIcon
@@ -281,25 +291,13 @@ PanelCard {
                             }
                         }
 
-                        ColumnLayout {
+                        PanelLabel {
                             Layout.fillWidth: true
-                            Layout.minimumWidth: 0
-                            spacing: 0
-
-                            PanelLabel {
-                                Layout.fillWidth: true
-                                text: appButton.text
-                                font.weight: Font.DemiBold
-                                elide: Text.ElideRight
-                            }
-
-                            PanelLabel {
-                                Layout.fillWidth: true
-                                text: appRow.modelData.subtitle
-                                visible: !!text
-                                muted: true
-                                elide: Text.ElideRight
-                            }
+                            horizontalAlignment: Text.AlignHCenter
+                            text: appButton.text
+                            font.weight: Font.DemiBold
+                            font.pixelSize: 12
+                            elide: Text.ElideRight
                         }
                     }
 
@@ -315,14 +313,15 @@ PanelCard {
                     }
                 }
 
-                ActionButton {
-                    Layout.preferredWidth: 36
-                    Layout.fillHeight: true
+                MaterialIconButton {
+                    anchors.top: parent.top
+                    anchors.right: parent.right
+                    anchors.margins: 6
+                    width: 29
+                    height: 29
                     visible: !!appRow.modelData.item && appRow.modelData.item.hasMenu
-                    text: "⋮"
-                    leftPadding: 0
-                    rightPadding: 0
-                    Accessible.name: appRow.modelData.name + " menu"
+                    glyph: "more"
+                    label: appRow.modelData.name + " menu"
                     onClicked: root.openAppMenu(appRow.modelData.item)
                 }
             }
@@ -359,6 +358,7 @@ PanelCard {
 
                 ActionButton {
                     anchors.fill: parent
+                    flat: true
                     visible: !menuRow.modelData.isSeparator
                     enabled: menuRow.modelData.enabled
                     text: {

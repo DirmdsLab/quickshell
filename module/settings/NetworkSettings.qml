@@ -19,6 +19,24 @@ ColumnLayout {
 
     spacing: 8
 
+    SettingRow {
+        Layout.fillWidth: true
+        label: "Navbar speed unit"
+        detail: "Applies to upload and download."
+
+        ActionButton {
+            text: "Mbps"
+            selected: Preferences.networkSpeedUnit === "Mbps"
+            onClicked: Preferences.apply("networkSpeedUnit", "Mbps")
+        }
+
+        ActionButton {
+            text: "MB/s"
+            selected: Preferences.networkSpeedUnit === "MB/s"
+            onClicked: Preferences.apply("networkSpeedUnit", "MB/s")
+        }
+    }
+
     function stopScan() {
         if (scanDevice)
             scanDevice.scannerEnabled = false

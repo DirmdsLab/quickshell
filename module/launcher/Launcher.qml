@@ -977,27 +977,6 @@ Item {
 
                     context.fillStyle = Theme.surfaceContainer
                     context.fill()
-
-                    // Keep the screen-edge seam free of an extra border.
-                    context.beginPath()
-                    context.moveTo(0, bottom)
-                    context.quadraticCurveTo(
-                        left, bottom,
-                        left, bottom - bottomCurve
-                    )
-                    context.lineTo(left, topRadius)
-                    context.quadraticCurveTo(left, 0, left + topRadius, 0)
-                    context.lineTo(right - topRadius, 0)
-                    context.quadraticCurveTo(right, 0, right, topRadius)
-                    context.lineTo(right, bottom - bottomCurve)
-                    context.quadraticCurveTo(
-                        right, bottom,
-                        width, bottom
-                    )
-
-                    context.strokeStyle = Theme.outlineVariant
-                    context.lineWidth = 1
-                    context.stroke()
                 }
             }
         }
@@ -1014,11 +993,11 @@ Item {
             width: root.width - 36
             spacing: 12
 
-            TextField {
+            MaterialSearchField {
                 id: search
 
                 width: parent.width
-                height: 50
+                height: 52
 
                 placeholderText: root.bootNextMode
                     ? "Select or search an operating system..."
@@ -1026,33 +1005,7 @@ Item {
                         ? "Search commands..."
                         : "Search applications..."
 
-                color: Theme.surfaceText
-                placeholderTextColor: Theme.surfaceVariantText
-                selectionColor: Theme.primary
-                selectedTextColor: Theme.primaryText
-
                 font.pixelSize: 16
-
-                selectByMouse: true
-
-                background: Rectangle {
-                    radius: 14
-
-                    color: Theme.surfaceHigh
-
-                    border.width: 1
-
-                    border.color: search.activeFocus
-                        ? Theme.primary
-                        : Theme.outlineVariant
-
-                    Behavior on border.color {
-                        ColorAnimation {
-                            duration: 220
-                            easing.type: Easing.InOutCubic
-                        }
-                    }
-                }
 
                 onTextChanged: {
                     Qt.callLater(function() {
@@ -1239,12 +1192,8 @@ Item {
                     highlightResizeDuration: 180
 
                     highlight: Rectangle {
-                        radius: 12
-
+                        radius: 18
                         color: Theme.secondaryContainer
-
-                        border.width: 1
-                        border.color: Theme.primary
                     }
 
                     onCountChanged: {
@@ -1284,42 +1233,46 @@ Item {
                             spacing: 12
 
 
-                            ThemedIcon {
-                                id: appIcon
-
-                                property bool fallbackActive: false
-
-                                width: 34
-                                height: 34
-
+                            Rectangle {
+                                id: appIconFrame
+                                width: 42
+                                height: 42
+                                radius: 14
                                 anchors.verticalCenter: parent.verticalCenter
+                                color: appDelegate.ListView.isCurrentItem
+                                    ? Theme.surfaceContainer : Theme.surfaceHigh
 
-                                artwork: !root.visible ? "" : fallbackActive
-                                    ? root.missingIconSource
-                                    : root.entryIconSource(appDelegate.modelData)
+                                ThemedIcon {
+                                    id: appIcon
 
-                                sourceSize.width: 34
-                                sourceSize.height: 34
+                                    property bool fallbackActive: false
 
-                                fillMode: Image.PreserveAspectFit
+                                    width: 28
+                                    height: 28
+                                    anchors.centerIn: parent
 
-                                // Quickshell's theme icon provider returns QPixmap.
-                                asynchronous: false
-                                cache: true
+                                    artwork: !root.visible ? "" : fallbackActive
+                                        ? root.missingIconSource
+                                        : root.entryIconSource(appDelegate.modelData)
 
-                                onStatusChanged: {
-                                    if (
-                                        status === Image.Error
-                                        && !fallbackActive
-                                    ) {
-                                        fallbackActive = true
+                                    sourceSize.width: 34
+                                    sourceSize.height: 34
+                                    fillMode: Image.PreserveAspectFit
+
+                                    // Quickshell's theme icon provider returns QPixmap.
+                                    asynchronous: false
+                                    cache: true
+
+                                    onStatusChanged: {
+                                        if (status === Image.Error && !fallbackActive)
+                                            fallbackActive = true
                                     }
                                 }
                             }
 
 
                             Column {
-                                width: parent.width - appIcon.width - 12
+                                width: parent.width - appIconFrame.width - 12
 
                                 anchors.verticalCenter: parent.verticalCenter
 
@@ -1330,8 +1283,9 @@ Item {
 
                                     text: appDelegate.modelData.name
 
-                                    color: Theme.surfaceText
+                                    color: appDelegate.ListView.isCurrentItem ? Theme.secondaryContainerText : Theme.surfaceText
                                     font.pixelSize: 15
+                                    font.weight: Font.Medium
 
                                     elide: Text.ElideRight
                                 }
@@ -1345,7 +1299,8 @@ Item {
 
                                     color: appDelegate.modelData.isCurrent
                                         ? Theme.primary
-                                        : Theme.surfaceVariantText
+                                        : appDelegate.ListView.isCurrentItem
+                                            ? Theme.secondaryContainerText : Theme.surfaceVariantText
                                     font.pixelSize: 12
 
                                     elide: Text.ElideRight
@@ -1539,8 +1494,6 @@ Item {
             radius: 22
             color: Theme.surfaceContainer
 
-            border.width: 1
-            border.color: Theme.outlineVariant
         }
 
         onClosed: {

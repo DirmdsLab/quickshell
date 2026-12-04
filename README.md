@@ -121,11 +121,22 @@ brightness. It uses the same PipeWire and `brightnessctl` integration as
 Quick Settings. Screen brightness is available when a controllable backlight
 is present.
 
-The bottom-left panel shows applications that register StatusNotifier tray icons.
+The top-right Navbar uses SVG icons for its shortcuts. Select the speaker to
+expand output volume and the per-app mixer. The mixer groups existing PipeWire
+playback streams by app. Drag an app's slider to change its volume, or select
+its speaker icon to mute or unmute it.
+
+The download and upload indicators measure traffic on the default routing
+interfaces while Navbar is open. Click either reading to switch between
+**Mbps** and **MB/s**, or choose the unit in **Settings → Network & internet →
+Navbar speed unit**. The unit is saved in `config-user.json`.
+
+The bottom-left Tray shows a grid of applications that register StatusNotifier icons.
 It also detects running Discord and Sunshine when they have no registered icon.
 The Discord fallback focuses its Hyprland window or opens the app. The Sunshine
 fallback opens the default web interface at `https://localhost:47990`.
-Right-click a registered tray item or choose **⋮** to open its menu when available.
+Right-click a registered tray item or choose its **More** icon to open its
+menu when available.
 
 For media sources, start audio or video playback in Firefox with media controls
 enabled. To expose mpv on NixOS, add `pkgs.mpvScripts.mpris` to the scripts on

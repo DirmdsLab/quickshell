@@ -6,6 +6,7 @@ import "../core"
 RowLayout {
     id: root
     required property string label
+    property bool showLabel: true
     property real level: 0
     property bool available: true
     signal adjusted(real level)
@@ -13,6 +14,7 @@ RowLayout {
     spacing: 12
 
     Text {
+        visible: root.showLabel
         Layout.preferredWidth: 84
         text: root.label
         color: Theme.surfaceText
@@ -36,13 +38,14 @@ RowLayout {
             property: "value"
             value: Math.max(0, Math.min(100, root.level))
             when: !slider.pressed
+            restoreMode: Binding.RestoreNone
         }
 
         background: Rectangle {
             x: slider.leftPadding
             y: slider.topPadding + (slider.availableHeight - height) / 2
             width: slider.availableWidth
-            height: 12
+            height: 10
             radius: height / 2
             color: Theme.surfaceHighest
 

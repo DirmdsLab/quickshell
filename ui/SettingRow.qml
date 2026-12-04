@@ -11,15 +11,10 @@ Control {
     default property alias actions: buttons.data
 
     implicitWidth: 400
-    implicitHeight: Math.max(60, contentItem.implicitHeight + topPadding + bottomPadding)
-    padding: 11
-    leftPadding: 16
-    rightPadding: 13
-
-    background: Rectangle {
-        radius: 18
-        color: Theme.surfaceContainer
-    }
+    implicitHeight: Math.max(54, contentItem.implicitHeight + topPadding + bottomPadding)
+    padding: 9
+    leftPadding: 8
+    rightPadding: 8
 
     contentItem: RowLayout {
         spacing: 8

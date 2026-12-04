@@ -16,13 +16,13 @@ FloatingWindow {
     readonly property bool open: visible
     property string page: "appearance"
     readonly property var pages: [
-        { key: "appearance", title: "Appearance", glyph: "◐", tags: "theme wallpaper display brightness hover sleep workspace transparency tint opacity blue blur animation compiz elasticity magic lamp" },
-        { key: "network", title: "Network & internet", glyph: "◉", tags: "wifi ethernet hotspot vpn airplane" },
-        { key: "bluetooth", title: "Bluetooth", glyph: "ᛒ", tags: "connected devices pair scan" },
-        { key: "sound", title: "Sound", glyph: "♫", tags: "volume audio mute microphone output speakers media artwork image gif" },
-        { key: "notifications", title: "Notifications", glyph: "●", tags: "history do not disturb apps alerts" },
-        { key: "apps", title: "Apps & permissions", glyph: "▦", tags: "default browser apps flatpak privacy" },
-        { key: "system", title: "System", glyph: "⚙", tags: "profile avatar photo hardware specs cpu gpu ram battery storage lock locale time updates about version" }
+        { key: "appearance", title: "Appearance", glyph: "palette", tags: "theme wallpaper display brightness hover sleep workspace transparency tint opacity blue blur animation compiz elasticity magic lamp" },
+        { key: "network", title: "Network & internet", glyph: "wifi", tags: "wifi ethernet hotspot vpn airplane navbar speed mbps mb/s upload download" },
+        { key: "bluetooth", title: "Bluetooth", glyph: "bluetooth", tags: "connected devices pair scan" },
+        { key: "sound", title: "Sound", glyph: "volume", tags: "volume audio mute microphone output speakers media artwork image gif" },
+        { key: "notifications", title: "Notifications", glyph: "bell", tags: "history do not disturb apps alerts" },
+        { key: "apps", title: "Apps & permissions", glyph: "apps", tags: "default browser apps flatpak privacy" },
+        { key: "system", title: "System", glyph: "system", tags: "profile avatar photo hardware specs cpu gpu ram battery storage lock locale time updates about version" }
     ]
     readonly property var filteredPages: pages.filter(entry => {
         const term = search.text.trim().toLowerCase()
@@ -72,30 +72,30 @@ FloatingWindow {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
         anchors.bottom: parent.bottom
-        anchors.topMargin: 15
-        anchors.bottomMargin: 15
-        width: Math.min(parent.width - 30, 1120)
-        spacing: 17
+        anchors.topMargin: 18
+        anchors.bottomMargin: 18
+        width: Math.min(parent.width - 36, 1120)
+        spacing: 22
 
         Rectangle {
             Layout.fillHeight: true
-            Layout.preferredWidth: 224
-            radius: 25
+            Layout.preferredWidth: 230
+            radius: 28
             color: Theme.surfaceLow
 
             ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: 13
-                spacing: 10
+                spacing: 12
 
                 PanelLabel {
-                    Layout.leftMargin: 7
+                    Layout.leftMargin: 12
                     text: "Settings"
-                    font.pixelSize: 27
-                    font.weight: Font.DemiBold
+                    font.pixelSize: 28
+                    font.weight: Font.Medium
                 }
 
-                EntryField {
+                MaterialSearchField {
                     id: search
                     Layout.fillWidth: true
                     placeholderText: "Search settings"
@@ -109,15 +109,35 @@ FloatingWindow {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     clip: true
-                    spacing: 5
+                    spacing: 3
                     model: root.filteredPages
 
                     delegate: ActionButton {
                         required property var modelData
                         width: ListView.view.width
-                        text: modelData.glyph + "  " + modelData.title
+                        height: 45
+                        flat: true
+                        text: modelData.title
                         selected: modelData.key === root.page
                         onClicked: root.page = modelData.key
+
+                        contentItem: RowLayout {
+                            spacing: 11
+
+                            MaterialIcon {
+                                glyph: modelData.glyph
+                                tint: modelData.key === root.page ? Theme.primaryContainerText : Theme.surfaceVariantText
+                            }
+
+                            PanelLabel {
+                                Layout.fillWidth: true
+                                text: modelData.title
+                                font.pixelSize: 13
+                                font.weight: modelData.key === root.page ? Font.DemiBold : Font.Medium
+                                elide: Text.ElideRight
+                                color: modelData.key === root.page ? Theme.primaryContainerText : Theme.surfaceText
+                            }
+                        }
                     }
                 }
 
@@ -134,22 +154,22 @@ FloatingWindow {
         ColumnLayout {
             Layout.fillHeight: true
             Layout.fillWidth: true
-            spacing: 11
+            spacing: 15
 
             RowLayout {
                 Layout.fillWidth: true
 
                 PanelLabel {
                     Layout.fillWidth: true
-                    text: root.pages.find(entry => entry.key === root.page).title
-                    font.pixelSize: 25
-                    font.weight: Font.DemiBold
+                    text: root.pages.find(entry => entry.key === root.page)?.title || ""
+                    font.pixelSize: 29
+                    font.weight: Font.Medium
                     elide: Text.ElideRight
                 }
 
-                ActionButton {
-                    text: "×"
-                    Accessible.name: "Close Settings"
+                MaterialIconButton {
+                    glyph: "close"
+                    label: "Close Settings"
                     onClicked: root.hide()
                 }
             }

@@ -6,6 +6,7 @@ FocusScope {
 
     default property alias panelContent: foreground.data
     property bool open: false
+    property bool outlineFrame: true
     property real originX: width / 2
     property bool attachToBottom: false
     property bool attachToLeft: false
@@ -100,11 +101,13 @@ FocusScope {
                 context.fillStyle = Theme.surfaceContainer
                 context.fill()
 
-                context.beginPath()
-                traceFreeEdges()
-                context.strokeStyle = Theme.outlineVariant
-                context.lineWidth = 1
-                context.stroke()
+                if (root.outlineFrame) {
+                    context.beginPath()
+                    traceFreeEdges()
+                    context.strokeStyle = Theme.outlineVariant
+                    context.lineWidth = 1
+                    context.stroke()
+                }
                 context.restore()
             }
         }

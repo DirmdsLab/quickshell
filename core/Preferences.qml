@@ -21,6 +21,7 @@ Item {
     property bool keepHistory: true
     property bool notificationSound: false
     property int screenTimeout: 0
+    property string networkSpeedUnit: "Mbps"
     property int performanceIntervalMs: 2000
     readonly property int minimumPerformanceIntervalMs: 500
     readonly property int maximumPerformanceIntervalMs: 10000
@@ -70,6 +71,7 @@ Item {
             keepHistory: keepHistory,
             notificationSound: notificationSound,
             screenTimeout: screenTimeout,
+            networkSpeedUnit: networkSpeedUnit,
             performanceIntervalMs: performanceIntervalMs,
             mutedApps: mutedApps,
             hasProfilePhoto: hasProfilePhoto,
@@ -214,6 +216,7 @@ Item {
             spectrumArtworkMode = saved.spectrumArtworkMode === "custom" && !!spectrumArtwork ? "custom" : "source"
             if (timeoutOptions.includes(saved.screenTimeout))
                 screenTimeout = saved.screenTimeout
+            networkSpeedUnit = saved.networkSpeedUnit === "MB/s" ? "MB/s" : "Mbps"
             if (Number.isFinite(saved.performanceIntervalMs)) {
                 performanceIntervalMs = Math.max(minimumPerformanceIntervalMs,
                     Math.min(maximumPerformanceIntervalMs, Math.round(saved.performanceIntervalMs)))

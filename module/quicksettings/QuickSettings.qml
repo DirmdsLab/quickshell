@@ -11,49 +11,47 @@ PanelCard {
 
     signal settingsRequested()
     property bool showOutputs: false
+    readonly property bool hasOutput: !!SystemState.sink?.audio
 
-    width: parent ? Math.min(474, parent.width - 16) : 474
-    height: Math.min(parent ? parent.height - 12 : 520, 520, 40 + header.implicitHeight + controls.implicitHeight)
+    outlineFrame: false
+    width: parent ? Math.max(1, Math.min(436, parent.width - 16)) : 436
+    height: Math.max(1, Math.min(parent ? parent.height - 12 : 540, 540,
+        44 + header.implicitHeight + controls.implicitHeight))
     attachToBottom: true
     anchors.bottom: parent.bottom
     anchors.right: parent.right
 
-    onOpenChanged: {
-        if (open)
-            SystemState.refresh()
-    }
-
-    onVisibleChanged: {
-        if (!visible)
-            showOutputs = false
-    }
+    onOpenChanged: if (open) SystemState.refresh()
+    onVisibleChanged: if (!visible) showOutputs = false
 
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 16
-        spacing: 8
+        spacing: 12
 
         RowLayout {
             id: header
-            spacing: 8
             Layout.fillWidth: true
+            spacing: 4
 
             PanelLabel {
                 Layout.fillWidth: true
                 text: "Quick settings"
-                font.pixelSize: 24
-                font.weight: Font.DemiBold
+                font.pixelSize: 25
+                font.weight: Font.Medium
                 elide: Text.ElideRight
             }
 
-            ActionButton {
-                text: "Settings"
+            MaterialIconButton {
+                glyph: "settings"
+                label: "Open Settings"
+                tonal: true
                 onClicked: root.settingsRequested()
             }
 
-            ActionButton {
-                text: "×"
-                Accessible.name: "Close quick settings"
+            MaterialIconButton {
+                glyph: "close"
+                label: "Close Quick Settings"
                 onClicked: root.hide()
             }
         }
@@ -64,63 +62,107 @@ PanelCard {
             Layout.fillHeight: true
             clip: true
             contentWidth: availableWidth
+            contentHeight: controls.implicitHeight
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
             ColumnLayout {
                 id: controls
                 width: scroll.availableWidth
-                spacing: 7
+                spacing: 12
 
                 GridLayout {
                     Layout.fillWidth: true
                     columns: 2
-                    columnSpacing: 7
-                    rowSpacing: 7
+                    columnSpacing: 8
+                    rowSpacing: 8
 
                     QuickTile {
                         text: "Internet"
-                        symbol: "◉"
+                        glyph: "wifi"
                         selected: SystemState.internetEnabled
                         enabled: SystemState.internetAvailable && !SystemState.networkingBusy
                         onClicked: SystemState.toggleInternet()
                     }
+
                     QuickTile {
                         text: "Bluetooth"
-                        symbol: "ᛒ"
+                        glyph: "bluetooth"
                         selected: SystemState.bluetoothEnabled
                         enabled: !!SystemState.adapter && !SystemState.airplaneEnabled && !SystemState.networkingBusy
                         onClicked: SystemState.setBluetooth(!SystemState.bluetoothEnabled)
                     }
+
                     QuickTile {
                         text: "Hotspot"
-                        symbol: "⌁"
+                        glyph: "hotspot"
                         selected: SystemState.hotspotEnabled
                         enabled: !SystemState.networkingBusy && !!SystemState.hotspotDevice && !SystemState.airplaneEnabled
                         onClicked: SystemState.toggleHotspot()
                     }
+
                     QuickTile {
                         text: "Airplane mode"
-                        symbol: "✈︎"
+                        glyph: "plane"
                         selected: SystemState.airplaneEnabled
                         enabled: SystemState.airplaneAvailable && !SystemState.networkingBusy
                         onClicked: SystemState.toggleAirplane()
                     }
                 }
 
-                LevelSlider {
+                Rectangle {
                     Layout.fillWidth: true
-                    label: "Brightness"
-                    available: SystemState.brightnessAvailable
-                    level: SystemState.brightness
-                    onAdjusted: value => SystemState.setBrightness(value)
-                }
+                    implicitHeight: levels.implicitHeight + 16
+                    radius: 24
+                    color: Theme.surfaceLow
 
-                LevelSlider {
-                    Layout.fillWidth: true
-                    label: "Volume"
-                    available: !!SystemState.sink && !!SystemState.sink.audio
-                    level: SystemState.volume
-                    onAdjusted: value => SystemState.setLevel(SystemState.sink, value)
+                    ColumnLayout {
+                        id: levels
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 8
+                        spacing: 2
+
+                        RowLayout {
+                            Layout.fillWidth: true
+
+                            Item {
+                                Layout.preferredWidth: 40
+                                Layout.preferredHeight: 40
+
+                                MaterialIcon { anchors.centerIn: parent; glyph: "sun" }
+                            }
+
+                            LevelSlider {
+                                Layout.fillWidth: true
+                                label: "Brightness"
+                                showLabel: false
+                                available: SystemState.brightnessAvailable
+                                level: SystemState.brightness
+                                onAdjusted: value => SystemState.setBrightness(value)
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+
+                            MaterialIconButton {
+                                glyph: SystemState.muted ? "muted" : "volume"
+                                label: SystemState.muted ? "Unmute output" : "Mute output"
+                                enabled: root.hasOutput
+                                onClicked: SystemState.toggleMute(SystemState.sink)
+                            }
+
+                            LevelSlider {
+                                Layout.fillWidth: true
+                                label: "Volume"
+                                showLabel: false
+                                available: root.hasOutput
+                                level: SystemState.volume
+                                onAdjusted: value => SystemState.setLevel(SystemState.sink, value)
+                            }
+                        }
+                    }
                 }
 
                 SettingRow {
@@ -128,14 +170,10 @@ PanelCard {
                     label: "Audio output"
                     detail: SystemState.outputName(SystemState.sink)
 
-                    ActionButton {
-                        text: SystemState.muted ? "Unmute" : "Mute"
-                        enabled: !!SystemState.sink && !!SystemState.sink.audio
-                        onClicked: SystemState.toggleMute(SystemState.sink)
-                    }
-
-                    ActionButton {
-                        text: root.showOutputs ? "Done" : "Change"
+                    MaterialIconButton {
+                        glyph: "chevron"
+                        label: root.showOutputs ? "Hide audio outputs" : "Choose audio output"
+                        selected: root.showOutputs
                         enabled: SystemState.outputDevices.length > 0
                         onClicked: root.showOutputs = !root.showOutputs
                     }
@@ -146,6 +184,7 @@ PanelCard {
                     delegate: ActionButton {
                         required property var modelData
                         Layout.fillWidth: true
+                        flat: true
                         text: SystemState.outputName(modelData)
                         selected: modelData === SystemState.sink
                         onClicked: {
@@ -167,51 +206,65 @@ PanelCard {
         }
     }
 
-    component QuickTile: ActionButton {
+    component QuickTile: Button {
         id: tile
-        required property string symbol
+
+        required property string glyph
+        property bool selected: false
+        readonly property color foreground: selected ? Theme.primaryText : Theme.surfaceText
 
         Layout.fillWidth: true
+        Layout.minimumWidth: 0
         Layout.preferredWidth: 1
-        implicitHeight: 58
+        implicitHeight: 69
+        padding: 12
+        hoverEnabled: true
 
         contentItem: RowLayout {
-            spacing: 8
+            spacing: 10
+            opacity: tile.enabled ? 1 : 0.45
 
-            Rectangle {
-                Layout.preferredWidth: 29
-                Layout.preferredHeight: 29
-                radius: 15
-                color: tile.selected ? Theme.primary : Theme.surfaceHighest
-
-                PanelLabel {
-                    anchors.centerIn: parent
-                    text: tile.symbol
-                    color: tile.selected ? Theme.primaryText : Theme.surfaceVariantText
-                    font.pixelSize: 15
-                }
+            MaterialIcon {
+                glyph: tile.glyph
+                tint: tile.foreground
             }
 
             ColumnLayout {
                 Layout.fillWidth: true
-                opacity: tile.enabled ? 1 : 0.58
+                Layout.minimumWidth: 0
                 spacing: 2
 
                 PanelLabel {
                     Layout.fillWidth: true
                     text: tile.text
-                    color: tile.selected ? Theme.primaryContainerText : Theme.surfaceText
-                    font.pixelSize: 13
+                    color: tile.foreground
+                    font.pixelSize: 14
                     font.weight: Font.DemiBold
                     elide: Text.ElideRight
                 }
+
                 PanelLabel {
-                    text: SystemState.action === tile.text ? "Working…"
-                        : !tile.enabled && !SystemState.networkingBusy && !tile.selected ? "Unavailable"
-                        : tile.selected ? "On" : "Off"
-                    color: tile.selected ? Theme.primaryContainerText : Theme.surfaceVariantText
+                    Layout.fillWidth: true
+                    text: SystemState.action === tile.text ? "Working…" : tile.selected ? "On"
+                        : tile.enabled ? "Off" : "Unavailable"
+                    color: tile.selected ? Theme.primaryText : Theme.surfaceVariantText
                     font.pixelSize: 11
+                    elide: Text.ElideRight
                 }
+            }
+        }
+
+        background: Rectangle {
+            radius: tile.selected ? 28 : 20
+            color: tile.selected ? Theme.primary : Theme.surfaceHigh
+            border.color: tile.selected ? Theme.primaryText : Theme.primary
+            border.width: tile.visualFocus ? 2 : 0
+
+            Rectangle {
+                anchors.fill: parent
+                radius: parent.radius
+                color: tile.foreground
+                opacity: !tile.enabled ? 0 : tile.down ? 0.16 : tile.hovered ? 0.09 : 0
             }
         }
     }

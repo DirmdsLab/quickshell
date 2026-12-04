@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+set -u
+export LC_ALL=C
+
+read -r timestamp _ < /proc/uptime || exit 1
+printf 'time %s\n' "$timestamp"
+
+ipv6_routes=/proc/net/ipv6_route
+[[ -r "$ipv6_routes" ]] || ipv6_routes=/dev/null
+
+awk '
+    FILENAME == ARGV[1] {
+        if ($2 == "00000000" && $8 == "00000000" && $1 != "lo" &&
+            substr($4, length($4)) ~ /[13579bBdDfF]/ && (ipv4 == "" || $7 + 0 < metric4)) {
+            ipv4 = $1
+            metric4 = $7 + 0
+        }
+        next
+    }
+    FILENAME == ARGV[2] {
+        if ($1 ~ /^0+$/ && $2 == "00" && $4 == "00" && $10 != "lo" &&
+            substr($9, length($9)) ~ /[13579bBdDfF]/ && (ipv6 == "" || ("x" $6) < metric6)) {
+            ipv6 = $10
+            metric6 = "x" $6
+        }
+        next
+    }
+    {
+        separator = index($0, ":")
+        if (!separator)
+            next
+        name = substr($0, 1, separator - 1)
+        gsub(/^[[:space:]]+|[[:space:]]+$/, "", name)
+        if (name != ipv4 && name != ipv6)
+            next
+        counters = substr($0, separator + 1)
+        sub(/^[[:space:]]+/, "", counters)
+        split(counters, fields, /[[:space:]]+/)
+        if (fields[1] ~ /^[0-9]+$/ && fields[9] ~ /^[0-9]+$/)
+            printf "%s %s %s\n", name, fields[1], fields[9]
+    }
+' /proc/net/route "$ipv6_routes" /proc/net/dev

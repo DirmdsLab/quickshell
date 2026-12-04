@@ -8,6 +8,7 @@ Button {
     property bool selected: false
     property bool primaryAction: false
     property bool destructive: false
+    property bool flat: false
 
     font.pixelSize: 13
     font.weight: Font.DemiBold
@@ -34,8 +35,8 @@ Button {
     background: Rectangle {
         radius: 20
         color: root.destructive ? Theme.errorContainer
-            : root.primaryAction ? Theme.primary
-            : root.selected ? Theme.primaryContainer : Theme.surfaceHigh
+            : root.primaryAction ? Theme.primary : root.selected ? Theme.primaryContainer
+            : root.flat ? "transparent" : Theme.surfaceHigh
         border.width: root.visualFocus ? 2 : 0
         border.color: Theme.primary
         Rectangle {
