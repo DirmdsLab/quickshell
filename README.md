@@ -98,10 +98,10 @@ Notifications on that monitor appear below the panel while it is visible.
   Spectrum artwork**, **From source** uses the selected player's album art or
   app icon. **Custom file** uses your own image or GIF in the visualizer, and
   **Replace** changes the file. The original file stays at its chosen location.
-  GIF artwork loops while Media is open and CAVA detects output audio. It
-  pauses on silence, when output is muted, or when Media closes. Install CAVA
-  with PipeWire input for sound detection and the live spectrum. On NixOS,
-  add `pkgs.cava` to `environment.systemPackages`.
+  GIF artwork loops while Media is open and Quickshell's PipeWire monitor
+  detects audio on the default output. It pauses on silence, when output is
+  muted, or when Media closes. The spectrum bars use CAVA with PipeWire
+  input. On NixOS, add `pkgs.cava` to `environment.systemPackages` for the bars.
 - **Performance** shows CPU and GPU usage and temperature, plus RAM and root
   filesystem (`/`) usage, capacity, and percentages. The meters animate from
   zero to the first reading and ease between subsequent readings. CPU usage is

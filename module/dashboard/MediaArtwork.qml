@@ -26,38 +26,32 @@ Item {
         fillMode: Image.PreserveAspectCrop
         sourceSize: root.decodeSize
         cache: true
-        playing: false
+        paused: !root.playbackRequested
 
         Component.onCompleted: {
             if (typeof animation.loops === "number")
                 animation.loops = AnimatedImage.Infinite
         }
 
-        onStatusChanged: if (status === Image.Ready) Qt.callLater(animation.syncPlayback)
+        onStatusChanged: if (status === Image.Ready) Qt.callLater(animation.resumeIfNeeded)
 
         // Older Qt versions honor the loop count embedded in the file.
         onPlayingChanged: {
             if (root.playbackRequested && !playing && status === Image.Ready && frameCount > 1)
-                Qt.callLater(animation.syncPlayback)
+                Qt.callLater(animation.resumeIfNeeded)
         }
 
-        function syncPlayback() {
-            if (!root.playbackRequested) {
-                if (playing)
-                    paused = true
-                return
-            }
-
-            if (status === Image.Ready) {
-                if (!playing)
-                    playing = true
-                paused = false
-            }
+        function resumeIfNeeded() {
+            if (root.playbackRequested && status === Image.Ready && !playing)
+                playing = true
         }
 
         Connections {
             target: root
-            function onPlaybackRequestedChanged() { animation.syncPlayback() }
+            function onPlaybackRequestedChanged() {
+                if (root.playbackRequested)
+                    Qt.callLater(animation.resumeIfNeeded)
+            }
         }
     }
 }

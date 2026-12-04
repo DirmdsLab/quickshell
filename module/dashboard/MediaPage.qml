@@ -7,6 +7,7 @@ import QtQuick.Effects
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Mpris
+import Quickshell.Services.Pipewire
 import "../../core"
 import "../../ui"
 
@@ -61,8 +62,9 @@ GridLayout {
     property real pendingSeek: -1
     property string seekSource: ""
     property var seekTrack: null
-    readonly property bool showSpectrum: root.active && spectrumFrames.running
-        && !SystemState.muted && (!SystemState.sink || SystemState.volume > 0)
+    readonly property bool outputUnmuted: !SystemState.muted && (!SystemState.sink || SystemState.volume > 0)
+    readonly property bool showSpectrum: root.active && outputUnmuted && spectrumFrames.running
+    property bool soundDetected: false
     property var bands: []
 
     columns: wide ? 2 : 1
@@ -168,7 +170,6 @@ GridLayout {
     function resetSpectrum() {
         bands = []
         spectrumFrames.stop()
-        soundHold.stop()
     }
 
     Timer {
@@ -180,8 +181,24 @@ GridLayout {
     }
 
     Timer { id: spectrumFrames; interval: 1000 }
-    Timer { id: soundHold; interval: 250 }
     Timer { id: seekDelay; interval: 85; onTriggered: root.commitSeek() }
+
+    PwNodePeakMonitor {
+        id: outputMeter
+        node: SystemState.sink
+        enabled: root.active && root.outputUnmuted && !!node && albumArt.gif
+        readonly property bool hasSignal: enabled && peak > 0.02
+
+        onHasSignalChanged: if (hasSignal) root.soundDetected = true
+        onEnabledChanged: if (!enabled) root.soundDetected = false
+        onNodeChanged: root.soundDetected = false
+    }
+
+    Timer {
+        interval: 250
+        running: outputMeter.enabled && root.soundDetected && !outputMeter.hasSignal
+        onTriggered: root.soundDetected = false
+    }
 
     Process {
         id: spectrum
@@ -196,8 +213,6 @@ GridLayout {
                 if (values.length !== 32 || values.some(value => !Number.isFinite(value)))
                     return
                 root.bands = values
-                if (values.some(value => value > 0))
-                    soundHold.restart()
                 spectrumFrames.restart()
             }
         }
@@ -330,7 +345,7 @@ GridLayout {
                     id: albumArt
                     anchors.fill: parent
                     source: root.coverSource
-                    playbackRequested: root.showSpectrum && soundHold.running
+                    playbackRequested: outputMeter.enabled && root.soundDetected
                     layer.enabled: true
                     layer.effect: MultiEffect {
                         maskEnabled: true
