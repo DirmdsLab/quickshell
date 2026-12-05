@@ -13,7 +13,6 @@ import "quicksettings"
 import "navbar"
 import "workspaces"
 import "dashboard"
-import "tray"
 
 PanelWindow {
     id: root
@@ -50,7 +49,6 @@ PanelWindow {
         case "navbar": return navbar.hovered || navbarEdge.hovered
         case "dashboard": return dashboard.hovered || dashboardEdge.hovered || notificationHovered
         case "edgelevels": return edgeLevels.hovered || edgeLevels.adjusting || levelsEdge.hovered
-        case "tray": return tray.hovered || trayEdge.hovered
         default: return false
         }
     }
@@ -79,7 +77,6 @@ PanelWindow {
         case "workspaces": return workspaces
         case "dashboard": return dashboard
         case "edgelevels": return edgeLevels
-        case "tray": return tray
         default: return null
         }
     }
@@ -320,12 +317,6 @@ PanelWindow {
             height: quickEdge.height
         }
         Region {
-            x: Math.round(trayEdge.x)
-            y: Math.round(trayEdge.y)
-            width: root.edgesEnabled ? trayEdge.width : 0
-            height: Math.round(trayEdge.height)
-        }
-        Region {
             x: Math.round(navbarEdge.x)
             y: Math.round(navbarEdge.y)
             width: root.edgesEnabled ? Math.round(navbarEdge.width) : 0
@@ -369,14 +360,6 @@ PanelWindow {
             topLeftRadius: quicksettings.cornerRadius
         }
         Region {
-            x: Math.round(tray.x)
-            y: Math.round(tray.y)
-            width: tray.open ? Math.round(tray.width) : 0
-            height: tray.open ? Math.round(tray.height) : 0
-            topRightRadius: tray.cornerRadius
-            bottomRightRadius: tray.cornerRadius
-        }
-        Region {
             x: Math.round(navbar.x)
             y: Math.round(navbar.y)
             width: navbar.open ? Math.round(navbar.width) : 0
@@ -418,6 +401,7 @@ PanelWindow {
                 Qt.callLater(root.finishBottomHandoff)
         }
         onSettingsRequested: root.settingsRequested("")
+        onWindowRequested: (workspace, address) => workspaces.switchTo(workspace, address)
 
         HoverHandler {
             id: launcherPointer
@@ -464,12 +448,6 @@ PanelWindow {
         originX: quickEdge.x + quickEdge.width / 2 - quicksettings.x
         onOpenChanged: if (!open) root.menuClosed("quicksettings")
         onSettingsRequested: root.settingsRequested("")
-    }
-
-    TrayPanel {
-        id: tray
-        onOpenChanged: if (!open) root.menuClosed("tray")
-        onWindowRequested: (workspace, address) => workspaces.switchTo(workspace, address)
     }
 
     Navbar {
@@ -551,16 +529,6 @@ PanelWindow {
         height: 4
         available: root.edgesEnabled
         onEntered: root.openMenu("quicksettings", true)
-    }
-
-    EdgeTrigger {
-        id: trayEdge
-        anchors.left: parent.left
-        anchors.verticalCenter: parent.verticalCenter
-        width: levelsEdge.width
-        height: levelsEdge.height
-        available: root.edgesEnabled
-        onEntered: root.openMenu("tray", true)
     }
 
     EdgeTrigger {

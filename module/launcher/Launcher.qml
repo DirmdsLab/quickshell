@@ -2,8 +2,11 @@ import QtQuick
 import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
+import Quickshell.Hyprland
+import Quickshell.Services.SystemTray
 import "../../core"
 import "../../ui"
+import "../tray"
 
 Item {
     id: root
@@ -34,15 +37,26 @@ Item {
 
     property bool commandMode: search.text.trim().startsWith(">")
 
+    // "!" lists the current system tray apps.
+    property bool trayMode: !commandMode && search.text.trim().startsWith("!")
+    property SystemTrayItem trayMenuApp: null
+    readonly property bool showingTrayMenu: !!trayMenuApp && trayMenuApp.hasMenu
+
     property string searchQuery: {
         const text = search.text.trim()
 
-        return root.commandMode
+        return (root.commandMode || root.trayMode)
             ? text.slice(1).trim().toLowerCase()
             : text.toLowerCase()
     }
 
     signal settingsRequested()
+    signal windowRequested(string workspace, string address)
+
+    onTrayModeChanged: {
+        if (trayMode && Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE"))
+            Hyprland.refreshToplevels()
+    }
 
     // Visible commands are listed first.
     // Set visible to false to keep a command hidden.
@@ -135,6 +149,7 @@ Item {
             search.text = ""
             root.bootNextMode = false
             root.bootNextError = ""
+            root.trayMenuApp = null
         }
 
         root.open = true
@@ -147,8 +162,10 @@ Item {
     }
 
     onTransitionProgressChanged: {
-        if (!open && transitionProgress <= 0)
+        if (!open && transitionProgress <= 0) {
             bootNextMode = false
+            trayMenuApp = null
+        }
     }
 
     function focusSearch() {
@@ -157,7 +174,7 @@ Item {
     }
 
     function moveSelection(direction) {
-        if (appList.count <= 0)
+        if (appList.count <= 0 || root.showingTrayMenu)
             return
 
         if (appList.currentIndex < 0) {
@@ -177,7 +194,7 @@ Item {
     }
 
     function launchSelected() {
-        if (appList.count <= 0)
+        if (appList.count <= 0 || root.showingTrayMenu)
             return
 
         const selectedIndex = appList.currentIndex >= 0
@@ -204,7 +221,111 @@ Item {
             return
         }
 
+        if (entry.kind === "tray") {
+            root.activateTrayApp(entry.trayItem, entry.desktop)
+            return
+        }
+
         root.launchApplication(entry)
+    }
+
+    // ---- System tray (same logic as the former tray panel) ----
+
+    function trayIconSource(source) {
+        const prefix = "image://icon/"
+        if (!source.startsWith(prefix))
+            return source
+
+        const [name, path] = source.slice(prefix.length).split("?path=", 2)
+        if (name.startsWith("/"))
+            return "file://" + name
+        if (Quickshell.hasThemeIcon(name))
+            return source
+        if (path)
+            return "file:///" + path.replace(/^\/+|\/+$/g, "") + "/" + name.split("/").pop()
+        return ""
+    }
+
+    function trayIdentityKeys(values) {
+        const keys = []
+        for (const value of values) {
+            if (!value)
+                continue
+            const name = String(value).trim().toLowerCase()
+                .replace(/^(?:appindicator|statusnotifieritem)[-_. ]+/, "")
+            const base = name.replace(/\.desktop$/, "")
+            const tail = (base.match(/^(?:org|com|net|io|dev)\..+\.([^.]+)$/) || [])[1]
+            for (const part of [name, base, tail]) {
+                if (!part)
+                    continue
+                const key = part.replace(/(?:[-_. ]+(?:status[-_. ]*icon|tray(?:[-_. ]*icon)?|indicator|symbolic)(?:[-_. ]+\d+)?)+$/, "")
+                    .replace(/[^a-z0-9]/g, "")
+                if (key && !/^(app|application|desktop|tray|indicator|status|service)$/.test(key) && !keys.includes(key))
+                    keys.push(key)
+            }
+        }
+        return keys
+    }
+
+    function trayDesktopEntry(app) {
+        const direct = app.id ? DesktopEntries.byId(app.id) : null
+        if (direct)
+            return direct
+
+        const entries = DesktopEntries.applications.values
+        const keys = root.trayIdentityKeys([app.id, app.title, app.tooltipTitle])
+        return entries.find(entry => root.trayIdentityKeys([entry.id, entry.startupClass, entry.name])
+            .some(key => keys.includes(key))) || null
+    }
+
+    function trayDesktopIcon(entry) {
+        const icon = entry?.icon || ""
+        if (!icon)
+            return ""
+        return icon.startsWith("/") ? "file://" + icon : Quickshell.iconPath(icon, true)
+    }
+
+    function openTrayMenu(app) {
+        if (root.open && app && app.hasMenu)
+            root.trayMenuApp = app
+    }
+
+    function closeTrayMenu() {
+        root.trayMenuApp = null
+    }
+
+    function openSelectedTrayMenu() {
+        if (!root.trayMode || appList.currentIndex < 0 || root.showingTrayMenu)
+            return
+
+        const entry = filteredEntries.values[appList.currentIndex]
+
+        if (entry && entry.kind === "tray")
+            root.openTrayMenu(entry.trayItem)
+    }
+
+    function activateTrayApp(app, desktop) {
+        const keys = root.trayIdentityKeys([app.id, desktop?.id, desktop?.startupClass, desktop?.name,
+            app.title, app.tooltipTitle])
+        const windows = Hyprland.toplevels.values.filter(window => window.workspace?.name && window.address
+            && window.lastIpcObject?.mapped !== false
+            && root.trayIdentityKeys([window.wayland?.appId, window.lastIpcObject?.initialClass,
+                window.lastIpcObject?.class]).some(key => keys.includes(key)))
+        const window = windows.find(candidate => candidate.activated)
+            || windows.reduce((recent, candidate) => {
+                const order = candidate.lastIpcObject?.focusHistoryID
+                const best = recent?.lastIpcObject?.focusHistoryID
+                return !recent || (order >= 0 && (!(best >= 0) || order < best)) ? candidate : recent
+            }, null)
+        if (window) {
+            root.hide()
+            root.windowRequested(window.workspace.name, window.address)
+        } else if (app.hasMenu && (app.onlyMenu || keys.includes("sunshine"))) {
+            root.openTrayMenu(app)
+        } else if (!app.onlyMenu) {
+            root.hide()
+            app.activate()
+        }
     }
 
     function launchApplication(application) {
@@ -796,6 +917,8 @@ Item {
         onActivated: {
             if (root.bootNextMode)
                 root.exitBootNextMenu()
+            else if (root.showingTrayMenu)
+                trayMenuView.back()
             else
                 root.hide()
         }
@@ -1003,11 +1126,15 @@ Item {
                     ? "Select or search an operating system..."
                     : root.commandMode
                         ? "Search commands..."
-                        : "Search applications..."
+                        : root.trayMode
+                            ? "Search tray apps..."
+                            : "Search applications..."
 
                 font.pixelSize: 16
 
                 onTextChanged: {
+                    root.closeTrayMenu()
+
                     Qt.callLater(function() {
                         appList.currentIndex = appList.count > 0
                             ? 0
@@ -1027,8 +1154,15 @@ Item {
                 Keys.onEscapePressed: {
                     if (root.bootNextMode)
                         root.exitBootNextMenu()
+                    else if (root.showingTrayMenu)
+                        trayMenuView.back()
                     else
                         root.hide()
+                    event.accepted = true
+                }
+
+                Keys.onMenuPressed: {
+                    root.openSelectedTrayMenu()
                     event.accepted = true
                 }
 
@@ -1067,7 +1201,9 @@ Item {
 
                 width: parent.width
 
-                height: appList.count === 0
+                height: root.showingTrayMenu
+                    ? 46 + trayMenuView.bodyHeight
+                    : appList.count === 0
                     ? 42
                     : Math.min(appList.count, 6) * 58
                       + (Math.min(appList.count, 6) - 1)
@@ -1105,6 +1241,47 @@ Item {
                                     entry.partition,
                                     entry.partUuid,
                                     entry.status,
+                                    ...(entry.keywords || [])
+                                ].join(" ").toLowerCase()
+
+                                return terms.every(function(term) {
+                                    return searchableText.includes(term)
+                                })
+                            })
+                        }
+
+                        if (root.trayMode) {
+                            const trayEntries = SystemTray.items.values.map(function(item) {
+                                const desktop = root.trayDesktopEntry(item)
+                                const name = item.title || item.tooltipTitle || item.id || "Tray app"
+                                const original = root.trayIconSource(item.icon)
+
+                                return {
+                                    id: "tray-" + item.id,
+                                    kind: "tray",
+                                    name: name,
+                                    genericName: item.tooltipTitle && item.tooltipTitle !== name
+                                        ? item.tooltipTitle
+                                        : (item.id || ""),
+                                    comment: "",
+                                    icon: root.trayDesktopIcon(desktop) || original,
+                                    iconFallback: original,
+                                    trayItem: item,
+                                    desktop: desktop,
+                                    keywords: [item.id, item.title, item.tooltipTitle,
+                                        desktop ? desktop.name : ""]
+                                }
+                            })
+
+                            if (query.length === 0)
+                                return trayEntries
+
+                            const terms = query.split(/\s+/)
+
+                            return trayEntries.filter(function(entry) {
+                                const searchableText = [
+                                    entry.name,
+                                    entry.genericName,
                                     ...(entry.keywords || [])
                                 ].join(" ").toLowerCase()
 
@@ -1183,7 +1360,7 @@ Item {
                     spacing: 6
                     clip: true
 
-                    visible: count > 0
+                    visible: count > 0 && !root.showingTrayMenu
 
                     boundsBehavior: Flickable.StopAtBounds
 
@@ -1215,6 +1392,7 @@ Item {
 
                         onModelDataChanged: {
                             appIcon.fallbackActive = false
+                            appIcon.fallbackFailed = false
                         }
 
                         width: appList.width
@@ -1246,14 +1424,18 @@ Item {
                                     id: appIcon
 
                                     property bool fallbackActive: false
+                                    property bool fallbackFailed: false
 
                                     width: 28
                                     height: 28
                                     anchors.centerIn: parent
 
-                                    artwork: !root.visible ? "" : fallbackActive
+                                    artwork: !root.visible ? "" : fallbackFailed
                                         ? root.missingIconSource
-                                        : root.entryIconSource(appDelegate.modelData)
+                                        : fallbackActive
+                                            ? (appDelegate.modelData.iconFallback
+                                                || root.missingIconSource)
+                                            : root.entryIconSource(appDelegate.modelData)
 
                                     sourceSize.width: 34
                                     sourceSize.height: 34
@@ -1264,8 +1446,13 @@ Item {
                                     cache: true
 
                                     onStatusChanged: {
-                                        if (status === Image.Error && !fallbackActive)
+                                        if (status !== Image.Error)
+                                            return
+
+                                        if (!fallbackActive)
                                             fallbackActive = true
+                                        else
+                                            fallbackFailed = true
                                     }
                                 }
                             }
@@ -1314,18 +1501,42 @@ Item {
                             anchors.fill: parent
 
                             hoverEnabled: true
+                            scrollGestureEnabled: false
                             cursorShape: Qt.PointingHandCursor
+                            acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
 
                             onEntered: {
                                 appList.currentIndex = appDelegate.index
                             }
 
-                            onClicked: {
+                            onClicked: mouse => {
                                 appList.currentIndex = appDelegate.index
 
-                                root.activateEntry(
-                                    appDelegate.modelData
-                                )
+                                const entry = appDelegate.modelData
+                                const isTray = entry.kind === "tray"
+
+                                if (isTray && mouse.button === Qt.RightButton)
+                                    root.openTrayMenu(entry.trayItem)
+                                else if (isTray && mouse.button === Qt.MiddleButton)
+                                    entry.trayItem.secondaryActivate()
+                                else if (mouse.button === Qt.LeftButton)
+                                    root.activateEntry(entry)
+                            }
+
+                            onWheel: wheel => {
+                                const entry = appDelegate.modelData
+
+                                if (entry.kind !== "tray") {
+                                    wheel.accepted = false
+                                    return
+                                }
+
+                                const delta = wheel.angleDelta.x || wheel.angleDelta.y ? wheel.angleDelta : wheel.pixelDelta
+                                const horizontal = Math.abs(delta.x) > Math.abs(delta.y)
+                                const amount = horizontal ? delta.x : delta.y
+
+                                if (amount)
+                                    entry.trayItem.scroll(amount, horizontal)
                             }
                         }
                     }
@@ -1417,7 +1628,7 @@ Item {
                 Text {
                     anchors.fill: parent
 
-                    visible: appList.count === 0
+                    visible: appList.count === 0 && !root.showingTrayMenu
 
                     text: root.bootNextMode
                         ? (root.bootNextLoading
@@ -1427,6 +1638,10 @@ Item {
                             ? (root.searchQuery.length > 0
                                 ? "No commands found"
                                 : "No commands available")
+                            : root.trayMode
+                                ? (root.searchQuery.length > 0
+                                    ? "No tray apps found"
+                                    : "No tray apps")
                             : (root.searchQuery.length > 0
                                 ? "No applications found"
                                 : "No desktop applications available")
@@ -1436,6 +1651,59 @@ Item {
 
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
+                }
+
+                Column {
+                    anchors.fill: parent
+                    visible: root.showingTrayMenu
+                    spacing: 6
+
+                    Item {
+                        width: parent.width
+                        height: 40
+
+                        MaterialIconButton {
+                            id: trayMenuBack
+
+                            anchors.left: parent.left
+                            anchors.verticalCenter: parent.verticalCenter
+                            glyph: "back"
+                            label: "Back"
+                            onClicked: trayMenuView.back()
+                        }
+
+                        PanelLabel {
+                            anchors.left: trayMenuBack.right
+                            anchors.leftMargin: 8
+                            anchors.right: trayMenuClose.left
+                            anchors.rightMargin: 8
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: trayMenuView.heading
+                            font.pixelSize: 18
+                            font.weight: Font.Medium
+                            elide: Text.ElideRight
+                        }
+
+                        MaterialIconButton {
+                            id: trayMenuClose
+
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            glyph: "close"
+                            label: "Close menu"
+                            onClicked: root.hide()
+                        }
+                    }
+
+                    TrayMenu {
+                        id: trayMenuView
+
+                        width: parent.width
+                        height: parent.height - 46
+                        app: root.showingTrayMenu ? root.trayMenuApp : null
+                        onBackRequested: root.closeTrayMenu()
+                        onActionTaken: root.hide()
+                    }
                 }
             }
         }
