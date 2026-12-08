@@ -373,12 +373,12 @@ GridLayout {
             spacing: 6
 
             MaterialIconButton {
-                visible: root.lyricsView
-                glyph: "shuffle"
-                label: "Shuffle"
-                enabled: !!root.player?.canControl && !!root.player?.shuffleSupported
-                selected: !!root.player?.shuffle
-                onClicked: root.player.shuffle = !root.player.shuffle
+                glyph: "repeat"
+                label: root.player?.loopState === MprisLoopState.Track ? "Repeat track"
+                    : root.player?.loopState === MprisLoopState.Playlist ? "Repeat playlist" : "Repeat off"
+                enabled: !!root.player?.canControl && !!root.player?.loopSupported
+                selected: enabled && root.player.loopState !== MprisLoopState.None
+                onClicked: root.cycleLoop()
             }
 
             MaterialIconButton {
@@ -410,14 +410,13 @@ GridLayout {
             }
 
             MaterialIconButton {
-                visible: root.lyricsView
-                glyph: "repeat"
-                label: root.player?.loopState === MprisLoopState.Track ? "Repeat track"
-                    : root.player?.loopState === MprisLoopState.Playlist ? "Repeat playlist" : "Repeat off"
-                enabled: !!root.player?.canControl && !!root.player?.loopSupported
-                selected: enabled && root.player.loopState !== MprisLoopState.None
-                onClicked: root.cycleLoop()
+                glyph: "shuffle"
+                label: "Shuffle"
+                enabled: !!root.player?.canControl && !!root.player?.shuffleSupported
+                selected: !!root.player?.shuffle
+                onClicked: root.player.shuffle = !root.player.shuffle
             }
+
         }
 
         Slider {
