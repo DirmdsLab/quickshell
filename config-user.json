@@ -16,7 +16,7 @@
   "spectrumArtworkMode": "custom",
   "spectrumArtwork": "file:///home/tutturuu/Pictures/raw/bongocat.gif",
   "networkSpeedUnit": "Mbps",
-  "performanceIntervalMs": 2000,
+  "performanceIntervalMs": 1000,
   "profilePhotoInAssets": true,
   "lyricsDelayMs": 0,
   "lyricsStyle": "highlight",

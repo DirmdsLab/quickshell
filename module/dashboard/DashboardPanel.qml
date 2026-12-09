@@ -192,6 +192,11 @@ PanelCard {
             onLyricsRequested: (selectedSource, currentSource) => root.lyricsRequested(selectedSource, currentSource)
         }
     }
-    Component { id: performancePage; PerformancePage { active: root.open } }
+    PerformanceSampler {
+        id: performanceSampler
+        open: root.open
+    }
+
+    Component { id: performancePage; PerformancePage { sampler: performanceSampler } }
     Component { id: notificationsPage; NotificationsPage { center: root.notificationCenter } }
 }

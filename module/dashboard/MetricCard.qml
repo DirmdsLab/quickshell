@@ -12,6 +12,10 @@ Item {
     required property real usage
     property bool showLatestUsage: false
     property real fill: 0
+    property bool ready: false
+    property bool clickable: false
+
+    signal clicked()
 
     implicitWidth: 148
     implicitHeight: 176
@@ -21,8 +25,21 @@ Item {
             fill = Math.min(100, usage)
     }
 
+    Component.onCompleted: {
+        fill = usage >= 0 ? Math.min(100, usage) : 0
+        ready = true
+    }
+
     Behavior on fill {
+        enabled: root.ready
         NumberAnimation { duration: 650; easing.type: Easing.OutCubic }
+    }
+
+    MouseArea {
+        anchors.fill: parent
+        enabled: root.clickable
+        cursorShape: root.clickable ? Qt.PointingHandCursor : Qt.ArrowCursor
+        onClicked: root.clicked()
     }
 
     ColumnLayout {

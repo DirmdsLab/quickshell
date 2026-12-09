@@ -63,12 +63,12 @@ function read(text) {
         return {
             id: driver?.id || bus,
             name: name,
-            usage: nvtopUsage ?? driver?.usage,
+            usage: driver?.usage ?? nvtopUsage,
             temp: metric(item.temp) ?? driver?.temp,
             memoryUsed: dedicatedMemory ? driver.memoryUsed : metric(item.mem_used),
             memoryTotal: dedicatedMemory ? driver.memoryTotal : metric(item.mem_total),
             memoryTitle: dedicatedMemory || vendor === "NVIDIA" ? "VRAM" : "GPU memory",
-            source: nvtopUsage !== undefined ? "NVTOP" : driver?.usage !== undefined ? "Driver" : ""
+            source: driver?.usage !== undefined ? "Driver" : nvtopUsage !== undefined ? "NVTOP" : ""
         }
     })
     const reported = new Set(devices.map(device => device.id))

@@ -39,13 +39,31 @@ cpu_temperature() {
     done
 }
 
+average_busy() {
+    local file=$1 value sum=0 count=0 i
+    for i in 1 2 3 4; do
+        if { read -r value < "$file"; } 2>/dev/null && [[ "$value" =~ ^[0-9]+$ ]]; then
+            sum=$((sum + value))
+            count=$((count + 1))
+        fi
+        ((i < 4)) && sleep 0.04
+    done
+    ((count > 0)) && printf '%s' "$((sum / count))"
+}
+
 gpu_metrics() {
-    local snapshot="" output id name usage temp used total card device file vendor
+    local snapshot_file="" nvtop_pid="" output id name usage temp used total card device file vendor
     local -A nvidia_devices=()
     if command -v timeout >/dev/null 2>&1; then
-        if command -v nvtop >/dev/null 2>&1 &&
-            snapshot=$(timeout -k 0.2s 1s nvtop -s -P 2>/dev/null); then
-            printf 'gpuSnapshot=%s\n' "${snapshot//$'\n'/ }"
+        if command -v nvtop >/dev/null 2>&1; then
+            snapshot_file=$(mktemp 2>/dev/null) || snapshot_file=""
+            if [[ -n "$snapshot_file" ]]; then
+                (
+                    snapshot=$(timeout -k 0.2s 1s nvtop -s -P 2>/dev/null) &&
+                        printf '%s' "$snapshot" > "$snapshot_file"
+                ) &
+                nvtop_pid=$!
+            fi
         fi
         if command -v nvidia-smi >/dev/null 2>&1 &&
             output=$(timeout -k 0.2s 0.8s nvidia-smi \
@@ -80,7 +98,7 @@ gpu_metrics() {
             *) vendor="GPU" ;;
         esac
         usage="" temp="" used="" total=""
-        { read -r usage < "$device/gpu_busy_percent"; } 2>/dev/null || :
+        usage=$(average_busy "$device/gpu_busy_percent")
         { read -r used < "$device/mem_info_vram_used"; } 2>/dev/null || :
         { read -r total < "$device/mem_info_vram_total"; } 2>/dev/null || :
         for file in "$device"/hwmon/hwmon*/temp1_input; do
@@ -88,6 +106,91 @@ gpu_metrics() {
         done
         printf 'gpuDevice=%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
             "$id" "$vendor · ${card##*/}" "$vendor" "$usage" "${temp#gpuTemp=}" "$used" "$total"
+    done
+
+    if [[ -n "$nvtop_pid" ]]; then
+        wait "$nvtop_pid" 2>/dev/null || :
+        if [[ -s "$snapshot_file" ]]; then
+            snapshot=$(< "$snapshot_file")
+            printf 'gpuSnapshot=%s\n' "${snapshot//$'\n'/ }"
+        fi
+    fi
+    [[ -z "$snapshot_file" ]] || rm -f -- "$snapshot_file"
+}
+
+gpu_watch() {
+    local -a ids=() files=() sums=() counts=()
+    local card device id file dir i value tenths ticks=0 target=3
+    for card in "${DRM_ROOT:-/sys/class/drm}"/card*; do
+        [[ "${card##*/}" =~ ^card[0-9]+$ ]] || continue
+        device="$card/device"
+        file="$device/gpu_busy_percent"
+        [[ -r "$file" ]] || continue
+        id=$(readlink -f -- "$device") || continue
+        ids+=("${id##*/}")
+        files+=("$file")
+        sums+=(0)
+        counts+=(0)
+    done
+    ((${#files[@]} > 0)) || return 0
+    dir=$(mktemp -d) || return 1
+    trap 'rm -rf -- "$dir"' EXIT
+    mkfifo "$dir/tick" && exec 3<> "$dir/tick" || return 1
+    while :; do
+        for i in "${!files[@]}"; do
+            if { read -r value < "${files[i]}"; } 2>/dev/null && [[ "$value" =~ ^[0-9]+$ ]]; then
+                sums[i]=$((sums[i] + value))
+                counts[i]=$((counts[i] + 1))
+            fi
+        done
+        ticks=$((ticks + 1))
+        if ((ticks >= target)); then
+            for i in "${!files[@]}"; do
+                if ((counts[i] > 0)); then
+                    tenths=$((sums[i] * 10 / counts[i]))
+                    printf 'gpuBusy=%s\t%d.%d\n' "${ids[i]}" "$((tenths / 10))" "$((tenths % 10))"
+                fi
+                sums[i]=0
+                counts[i]=0
+            done
+            ticks=0
+            target=10
+        fi
+        read -r -t 0.1 -u 3 _ || :
+    done
+}
+
+disk_metrics() {
+    local line pre post mm mnt fstype src key name stats rs ws ticks total used pass
+    local -A seen=()
+    for pass in root other; do
+        while IFS= read -r line; do
+            pre=${line%% - *}
+            post=${line#* - }
+            read -r _ _ mm _ mnt _ <<< "$pre"
+            read -r fstype src _ <<< "$post"
+            [[ "$src" == /dev/* ]] || continue
+            mnt=$(printf '%b' "$mnt")
+            if [[ "$pass" == root ]]; then
+                [[ "$mnt" == / ]] || continue
+            else
+                [[ "$mnt" != / ]] || continue
+            fi
+            name=$(readlink -f -- "$src") || continue
+            name=${name##*/}
+            [[ "$name" == loop* || "$name" == ram* ]] && continue
+            if [[ "$mm" == 0:* ]]; then key=$name; else key=$mm; fi
+            [[ -z "${seen[$key]:-}" ]] || continue
+            seen[$key]=1
+            stats=$(awk -v mm="$mm" -v n="$name" \
+                '($1 ":" $2 == mm) || $3 == n { print $6, $10, $13; exit }' /proc/diskstats)
+            [[ -n "$stats" ]] || continue
+            read -r rs ws ticks <<< "$stats"
+            total="" used=""
+            read -r total used < <(df -kP -- "$mnt" 2>/dev/null | awk 'NR == 2 { print $2, $3 }')
+            printf 'diskMount=%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+                "$mnt" "$name" "$fstype" "${total:-0}" "${used:-0}" "$rs" "$ws" "$ticks"
+        done < /proc/self/mountinfo
     done
 }
 
@@ -121,9 +224,13 @@ case "${1:-}" in
         }'
         cpu_temperature || true
         gpu_metrics || true
+        disk_metrics || true
         ;;
     gpu)
         gpu_metrics
+        ;;
+    gpu-watch)
+        gpu_watch
         ;;
     *) exit 2 ;;
 esac
