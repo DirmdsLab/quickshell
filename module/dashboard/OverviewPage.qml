@@ -107,14 +107,16 @@ GridLayout {
         spacing: 5
 
         CalendarCard {
+            id: calendar
             today: clock.date
             Layout.fillWidth: true
             Layout.minimumWidth: 0
-            Layout.preferredHeight: 194
+            Layout.preferredHeight: detailOpen ? 246 : 194
         }
 
         RowLayout {
             Layout.fillWidth: true
+            visible: !calendar.detailOpen
             Layout.leftMargin: 12
             Layout.rightMargin: 12
             spacing: 10
