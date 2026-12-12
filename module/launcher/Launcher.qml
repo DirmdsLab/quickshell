@@ -53,9 +53,46 @@ Item {
     signal settingsRequested()
     signal windowRequested(string workspace, string address)
 
+    // Apps that are running but never registered a StatusNotifierItem with the
+    // shell (e.g. Sunshine) are detected by process name and listed as a fallback.
+    property var runningTrayApps: ({})
+
+    function refreshTrayApps() {
+        if (!trayAppsProcess.running)
+            trayAppsProcess.running = true
+    }
+
     onTrayModeChanged: {
-        if (trayMode && Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE"))
-            Hyprland.refreshToplevels()
+        if (trayMode) {
+            refreshTrayApps()
+            if (Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE"))
+                Hyprland.refreshToplevels()
+        }
+    }
+
+    Process {
+        id: trayAppsProcess
+
+        command: ["bash", Quickshell.shellDir + "/scripts/tray-apps"]
+
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const apps = {}
+                for (const line of this.text.split("\n")) {
+                    const index = line.indexOf("=")
+                    if (index > 0)
+                        apps[line.slice(0, index).trim()] = line.slice(index + 1).trim()
+                }
+                root.runningTrayApps = apps
+            }
+        }
+    }
+
+    Timer {
+        interval: 3000
+        repeat: true
+        running: root.open && root.trayMode
+        onTriggered: root.refreshTrayApps()
     }
 
     // Visible commands are listed first.
@@ -222,7 +259,10 @@ Item {
         }
 
         if (entry.kind === "tray") {
-            root.activateTrayApp(entry.trayItem, entry.desktop)
+            if (entry.trayItem)
+                root.activateTrayApp(entry.trayItem, entry.desktop)
+            else
+                root.activateProcessApp(entry)
             return
         }
 
@@ -302,6 +342,25 @@ Item {
 
         if (entry && entry.kind === "tray")
             root.openTrayMenu(entry.trayItem)
+    }
+
+    function activateProcessApp(entry) {
+        const desktop = entry.desktop
+        const keys = root.trayIdentityKeys([entry.processName, desktop?.id, desktop?.startupClass,
+            desktop?.name])
+        const windows = Hyprland.toplevels.values.filter(window => window.workspace?.name && window.address
+            && window.lastIpcObject?.mapped !== false
+            && root.trayIdentityKeys([window.wayland?.appId, window.lastIpcObject?.initialClass,
+                window.lastIpcObject?.class]).some(key => keys.includes(key)))
+        const window = windows.find(candidate => candidate.activated) || windows[0]
+
+        root.hide()
+        if (window)
+            root.windowRequested(window.workspace.name, window.address)
+        else if (entry.processName === "sunshine")
+            Qt.openUrlExternally("https://localhost:47990")
+        else if (desktop)
+            desktop.execute()
     }
 
     function activateTrayApp(app, desktop) {
@@ -1251,13 +1310,20 @@ Item {
                         }
 
                         if (root.trayMode) {
+                            // ScriptModel keys rows by "id"; several tray items can share the
+                            // same (or an empty) item.id, which made rows get merged/dropped.
+                            const seenTrayIds = {}
                             const trayEntries = SystemTray.items.values.map(function(item) {
+                                const baseId = item.id || item.title || item.tooltipTitle || "item"
+                                const seen = seenTrayIds[baseId] || 0
+                                seenTrayIds[baseId] = seen + 1
+                                const uniqueId = "tray-" + baseId + (seen > 0 ? "#" + seen : "")
                                 const desktop = root.trayDesktopEntry(item)
                                 const name = item.title || item.tooltipTitle || item.id || "Tray app"
                                 const original = root.trayIconSource(item.icon)
 
                                 return {
-                                    id: "tray-" + item.id,
+                                    id: uniqueId,
                                     kind: "tray",
                                     name: name,
                                     genericName: item.tooltipTitle && item.tooltipTitle !== name
@@ -1272,6 +1338,36 @@ Item {
                                         desktop ? desktop.name : ""]
                                 }
                             })
+
+                            // Fallback: Sunshine runs but is missing from SystemTray.
+                            if (root.runningTrayApps.sunshine) {
+                                const known = trayEntries.some(function(entry) {
+                                    return root.trayIdentityKeys([entry.name, entry.genericName,
+                                        entry.desktop ? entry.desktop.id : "",
+                                        entry.desktop ? entry.desktop.name : ""])
+                                        .some(key => key.includes("sunshine"))
+                                })
+
+                                if (!known) {
+                                    const desktop = root.trayDesktopEntry({
+                                        id: "sunshine", title: "Sunshine", tooltipTitle: ""
+                                    })
+
+                                    trayEntries.push({
+                                        id: "tray-process-sunshine",
+                                        kind: "tray",
+                                        name: "Sunshine",
+                                        genericName: "Running in background",
+                                        comment: "",
+                                        icon: root.trayDesktopIcon(desktop) || Quickshell.iconPath("sunshine", true),
+                                        iconFallback: "",
+                                        trayItem: null,
+                                        processName: "sunshine",
+                                        desktop: desktop,
+                                        keywords: ["sunshine", desktop ? desktop.name : ""]
+                                    })
+                                }
+                            }
 
                             if (query.length === 0)
                                 return trayEntries
@@ -1518,7 +1614,7 @@ Item {
                                 if (isTray && mouse.button === Qt.RightButton)
                                     root.openTrayMenu(entry.trayItem)
                                 else if (isTray && mouse.button === Qt.MiddleButton)
-                                    entry.trayItem.secondaryActivate()
+                                    entry.trayItem?.secondaryActivate()
                                 else if (mouse.button === Qt.LeftButton)
                                     root.activateEntry(entry)
                             }
@@ -1526,7 +1622,7 @@ Item {
                             onWheel: wheel => {
                                 const entry = appDelegate.modelData
 
-                                if (entry.kind !== "tray") {
+                                if (entry.kind !== "tray" || !entry.trayItem) {
                                     wheel.accepted = false
                                     return
                                 }

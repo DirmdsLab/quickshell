@@ -200,7 +200,7 @@ case "${1:-}" in
         ;;
     lock)
         if has hyprlock; then
-            exec hyprlock
+            exec $HOME/File/Script/hyprland/hyprlock/hyprlock-idle.sh
         fi
         exec loginctl lock-session
         ;;
