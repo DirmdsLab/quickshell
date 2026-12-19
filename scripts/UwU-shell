@@ -8,7 +8,7 @@ usage() {
     printf '       %s [-p CONFIG] overlays [toggle|disable|enable]\n' "$name"
     printf '       %s [-p CONFIG] --dmenu [-p PROMPT] [--no-custom]\n' "$name"
     printf 'Panels (default action: toggle): launcher, clipboard, quicksettings,\n'
-    printf '                                navbar, dashboard, edgelevels, tray, settings, workspaces\n'
+    printf '                                navbar, dashboard, edgelevels, settings, workspaces\n'
     printf 'Controls (action required): appearance, controls, notifications\n'
 }
 
@@ -64,7 +64,7 @@ case "$target" in
         esac
         target=appearance
         ;;
-    launcher|clipboard|quicksettings|navbar|dashboard|edgelevels|tray|settings|workspaces)
+    launcher|clipboard|quicksettings|navbar|dashboard|edgelevels|settings|workspaces)
         default_action=toggle
         ;;
     appearance|controls|notifications) ;;

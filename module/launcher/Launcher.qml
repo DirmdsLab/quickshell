@@ -54,7 +54,12 @@ Item {
     signal windowRequested(string workspace, string address)
 
     // Apps that are running but never registered a StatusNotifierItem with the
-    // shell (e.g. Sunshine) are detected by process name and listed as a fallback.
+    // shell (e.g. Discord, Sunshine) are detected by process name and listed as a fallback.
+    // "key" matches a line printed by scripts/tray-apps ("key=processName").
+    readonly property var processTrayApps: [
+        { key: "discord", title: "Discord", fallbackIcon: "discord" },
+        { key: "sunshine", title: "Sunshine", fallbackIcon: "sunshine" }
+    ]
     property var runningTrayApps: ({})
 
     function refreshTrayApps() {
@@ -269,7 +274,7 @@ Item {
         root.launchApplication(entry)
     }
 
-    // ---- System tray (same logic as the former tray panel) ----
+    // ---- System tray (listed with "!" in the launcher) ----
 
     function trayIconSource(source) {
         const prefix = "image://icon/"
@@ -346,8 +351,8 @@ Item {
 
     function activateProcessApp(entry) {
         const desktop = entry.desktop
-        const keys = root.trayIdentityKeys([entry.processName, desktop?.id, desktop?.startupClass,
-            desktop?.name])
+        const keys = root.trayIdentityKeys([entry.processName, entry.processKey, desktop?.id,
+            desktop?.startupClass, desktop?.name])
         const windows = Hyprland.toplevels.values.filter(window => window.workspace?.name && window.address
             && window.lastIpcObject?.mapped !== false
             && root.trayIdentityKeys([window.wayland?.appId, window.lastIpcObject?.initialClass,
@@ -357,10 +362,12 @@ Item {
         root.hide()
         if (window)
             root.windowRequested(window.workspace.name, window.address)
-        else if (entry.processName === "sunshine")
+        else if (entry.processKey === "sunshine")
             Qt.openUrlExternally("https://localhost:47990")
         else if (desktop)
             desktop.execute()
+        else if (entry.processName)
+            Quickshell.execDetached([entry.processName])
     }
 
     function activateTrayApp(app, desktop) {
@@ -1339,34 +1346,42 @@ Item {
                                 }
                             })
 
-                            // Fallback: Sunshine runs but is missing from SystemTray.
-                            if (root.runningTrayApps.sunshine) {
+                            // Fallback: apps that run but are missing from SystemTray
+                            // (Discord, Sunshine) are listed by their process name.
+                            for (const fallback of root.processTrayApps) {
+                                const processName = root.runningTrayApps[fallback.key]
+                                if (!processName)
+                                    continue
+
                                 const known = trayEntries.some(function(entry) {
                                     return root.trayIdentityKeys([entry.name, entry.genericName,
                                         entry.desktop ? entry.desktop.id : "",
-                                        entry.desktop ? entry.desktop.name : ""])
-                                        .some(key => key.includes("sunshine"))
+                                        entry.desktop ? entry.desktop.name : "",
+                                        ...(entry.keywords || [])])
+                                        .some(key => key.includes(fallback.key))
+                                })
+                                if (known)
+                                    continue
+
+                                const desktop = root.trayDesktopEntry({
+                                    id: processName, title: fallback.title, tooltipTitle: ""
                                 })
 
-                                if (!known) {
-                                    const desktop = root.trayDesktopEntry({
-                                        id: "sunshine", title: "Sunshine", tooltipTitle: ""
-                                    })
-
-                                    trayEntries.push({
-                                        id: "tray-process-sunshine",
-                                        kind: "tray",
-                                        name: "Sunshine",
-                                        genericName: "Running in background",
-                                        comment: "",
-                                        icon: root.trayDesktopIcon(desktop) || Quickshell.iconPath("sunshine", true),
-                                        iconFallback: "",
-                                        trayItem: null,
-                                        processName: "sunshine",
-                                        desktop: desktop,
-                                        keywords: ["sunshine", desktop ? desktop.name : ""]
-                                    })
-                                }
+                                trayEntries.push({
+                                    id: "tray-process-" + fallback.key,
+                                    kind: "tray",
+                                    name: fallback.title,
+                                    genericName: "Running in background",
+                                    comment: "",
+                                    icon: root.trayDesktopIcon(desktop)
+                                        || Quickshell.iconPath(fallback.fallbackIcon, true),
+                                    iconFallback: "",
+                                    trayItem: null,
+                                    processName: processName,
+                                    processKey: fallback.key,
+                                    desktop: desktop,
+                                    keywords: [fallback.key, desktop ? desktop.name : ""]
+                                })
                             }
 
                             if (query.length === 0)

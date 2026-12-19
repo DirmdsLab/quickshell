@@ -54,7 +54,6 @@ top-left edge.
 | Dashboard | Top-center 200 logical pixels |
 | Volume and brightness | Right-center 172 logical pixels |
 | Quick Settings | Bottom-right 152 logical pixels |
-| System tray | Left-center 172 logical pixels |
 | Launcher | Left 110 logical pixels of the bottom-center target |
 | Clipboard | Right 110 logical pixels of the bottom-center target |
 
@@ -225,14 +224,15 @@ interfaces while Navbar is open. Click either reading to switch between
 **Mbps** and **MB/s**, or choose the unit in **Settings → Network & internet →
 Navbar speed unit**. The unit is saved in `config-user.json`.
 
-The left-center Tray uses the same side-panel frame and transition as the
-right-center controls. Its vertical list shows registered StatusNotifier
-items using their desktop application icons when available. The bottom-left
-edge is empty. Left-click focuses the matching Hyprland
-window or requests the app's primary action when it has no matching window.
-Menu-only apps and Sunshine open their menu when no window matches.
-Middle-click and scrolling are forwarded to the app. Right-click shows the
-app's actions in the tray, using the shell theme for submenus and toggle states.
+The System tray is part of the Launcher. Open the Launcher and type `!` to list
+the registered StatusNotifier items using their desktop application icons when
+available. Apps that are running but have not registered a tray item (Discord and
+Sunshine) are detected by process name and listed as well. Press Enter or
+left-click to focus the matching Hyprland window or request the app's primary
+action. Menu-only apps and Sunshine open their menu when no window matches.
+Middle-click and scrolling are forwarded to the app. Right-click or press the
+menu key to show the app's actions, using the shell theme for submenus and
+toggle states.
 
 For media sources, start audio or video playback in Firefox with media controls
 enabled. To expose mpv on NixOS, add `pkgs.mpvScripts.mpris` to the scripts on
@@ -308,7 +308,6 @@ UwU-shell --help
 | Navbar | `UwU-shell navbar toggle` | `open`, `close`, `focus` |
 | Dashboard | `UwU-shell dashboard toggle` | `open`, `close`, `openPage` |
 | Volume and brightness | `UwU-shell edgelevels toggle` | `open`, `close` |
-| System tray | `UwU-shell tray toggle` | `open`, `close` |
 | Settings | `UwU-shell settings toggle` | `open`, `close`, `focus` |
 | Workspaces | `UwU-shell workspaces toggle` | `open`, `close`, `focus` |
 
