@@ -13,7 +13,7 @@
   "mutedApps": [],
   "hasProfilePhoto": true,
   "mediaArtwork": "",
-  "spectrumArtworkMode": "custom",
+  "spectrumArtworkMode": "default",
   "spectrumArtwork": "file:///home/tutturuu/Pictures/raw/bongocat.gif",
   "networkSpeedUnit": "Mbps",
   "performanceIntervalMs": 1000,

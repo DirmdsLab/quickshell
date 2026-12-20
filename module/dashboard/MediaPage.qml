@@ -25,8 +25,11 @@ GridLayout {
     property string autoSourceId: ""
     property var previousPlaying: []
     readonly property bool wide: !lyricsView && width >= 515
+    readonly property url defaultCover: Qt.resolvedUrl("../../Icon/UwU/bongocat.gif")
+    readonly property bool useDefaultCover: Preferences.spectrumArtworkMode === "default"
     readonly property url coverSource: Preferences.spectrumArtworkMode === "custom" && Preferences.spectrumArtwork
-        ? Preferences.spectrumArtwork : player?.trackArtUrl || ""
+        ? Preferences.spectrumArtwork
+        : useDefaultCover ? defaultCover : player?.trackArtUrl || ""
     readonly property var players: {
         const connected = Mpris.players.values
         const result = []
@@ -75,6 +78,7 @@ GridLayout {
     readonly property bool outputUnmuted: !SystemState.muted && (!SystemState.sink || SystemState.volume > 0)
     readonly property bool showSpectrum: root.active && outputUnmuted && spectrumFrames.running
     property bool soundDetected: false
+    readonly property bool coverAnimating: root.active && outputUnmuted && (soundDetected || !!player?.isPlaying)
     property var bands: []
 
     columns: wide ? 2 : 1
@@ -220,7 +224,7 @@ GridLayout {
     PwNodePeakMonitor {
         id: outputMeter
         node: SystemState.sink
-        enabled: root.active && root.outputUnmuted && !!node && albumArt.gif
+        enabled: root.active && root.outputUnmuted && !!node && (albumArt.gif || coverPlaceholder.visible)
         readonly property bool hasSignal: enabled && peak > 0.02
 
         onHasSignalChanged: if (hasSignal) root.soundDetected = true
@@ -298,12 +302,15 @@ GridLayout {
                 radius: width / 2
                 color: root.lyricsView ? "transparent" : Theme.secondaryContainer
 
-                Text {
+                AnimatedImage {
+                    id: coverPlaceholder
                     anchors.centerIn: parent
+                    width: parent.width * 0.8
+                    height: parent.height * 0.8
                     visible: albumArt.status !== Image.Ready && playerIcon.status !== Image.Ready
-                    text: "♫"
-                    color: Theme.secondaryContainerText
-                    font.pixelSize: 35
+                    source: root.defaultCover
+                    fillMode: Image.PreserveAspectFit
+                    paused: !root.coverAnimating
                 }
 
                 Image {
@@ -327,10 +334,11 @@ GridLayout {
                 MediaArtwork {
                     id: albumArt
                     anchors.fill: parent
+                    anchors.margins: root.useDefaultCover && !root.lyricsView ? parent.width * 0.1 : 0
                     source: root.coverSource
-                    playbackRequested: outputMeter.enabled && root.soundDetected
-                    fitInside: root.lyricsView
-                    layer.enabled: !root.lyricsView || fillsCanvas
+                    playbackRequested: root.coverAnimating
+                    fitInside: root.lyricsView || root.useDefaultCover
+                    layer.enabled: !root.useDefaultCover && (!root.lyricsView || fillsCanvas)
                     layer.effect: MultiEffect {
                         maskEnabled: true
                         maskSource: coverMask

@@ -440,6 +440,12 @@ FloatingWindow {
                 detail: "Image or looping GIF in the center of the visualizer."
 
                 ActionButton {
+                    text: "Default"
+                    selected: Preferences.spectrumArtworkMode === "default"
+                    onClicked: Preferences.apply("spectrumArtworkMode", "default")
+                }
+
+                ActionButton {
                     text: "From source"
                     selected: Preferences.spectrumArtworkMode === "source"
                     onClicked: Preferences.apply("spectrumArtworkMode", "source")

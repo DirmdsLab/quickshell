@@ -33,7 +33,7 @@ Item {
     property bool profilePhotoInAssets: false
     property int profilePhotoRevision: 0
     property string profilePhotoError: ""
-    property string spectrumArtworkMode: "source"
+    property string spectrumArtworkMode: "default"
     property string spectrumArtwork: ""
     property bool lyricsOverlayEnabled: false
     readonly property var lyricsDefaults: Object.freeze({ lyricsDelayMs: 0, lyricsStyle: "highlight",
@@ -290,7 +290,10 @@ Item {
             profilePhotoInAssets = saved.profilePhotoInAssets === true
             if (typeof saved.spectrumArtwork === "string" && saved.spectrumArtwork.startsWith("file:///"))
                 spectrumArtwork = saved.spectrumArtwork
-            spectrumArtworkMode = saved.spectrumArtworkMode === "custom" && !!spectrumArtwork ? "custom" : "source"
+            if (saved.spectrumArtworkMode === "custom" && !!spectrumArtwork)
+                spectrumArtworkMode = "custom"
+            else
+                spectrumArtworkMode = saved.spectrumArtworkMode === "source" ? "source" : "default"
             lyricsOverlayEnabled = saved.lyricsOverlayEnabled === true
             if (Number.isFinite(saved.lyricsDelayMs)) {
                 lyricsDelayMs = Math.max(-lyricsDelayLimitMs,
