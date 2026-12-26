@@ -11,6 +11,7 @@ Rectangle {
     required property var settings
     required property real availableHeight
     property string page: ""
+    readonly property bool colorPage: page === "Change Color"
     readonly property var animationOptions: [
         { label: "None", value: "none" },
         { label: "Fade", value: "fade" },
@@ -27,12 +28,7 @@ Rectangle {
             return Array.from(Qt.fontFamilies()).sort((left, right) => left.localeCompare(right))
                 .map(family => ({ label: family, value: family }))
         case "Change Color":
-            return [
-                { label: "White", value: "#ffffff" }, { label: "Black", value: "#000000" },
-                { label: "Sky Blue", value: "#a9d7ff" }, { label: "Mint", value: "#a8efce" },
-                { label: "Lavender", value: "#d7c3ff" }, { label: "Rose", value: "#ffbdd1" },
-                { label: "Amber", value: "#ffda85" }
-            ]
+            return []
         case "Appearance Animation":
         case "Disappearance Animation":
             return animationOptions.concat([{ label: "Slide Direction", value: "direction" }])
@@ -62,7 +58,6 @@ Rectangle {
     readonly property string selection: {
         switch (page) {
         case "Change Font": return settings.fontFamily
-        case "Change Color": return settings.textColor
         case "Style Settings": return settings.style
         case "Appearance Animation": return settings.enterAnimation
         case "Disappearance Animation": return settings.exitAnimation
@@ -78,8 +73,8 @@ Rectangle {
     signal closeRequested()
     signal settingsRequested()
 
-    implicitWidth: 244
-    implicitHeight: Math.min(availableHeight, 58 + options.length * 32)
+    implicitWidth: colorPage ? 304 : 244
+    implicitHeight: Math.min(availableHeight, colorPage ? 57 + clockPalette.implicitHeight : 58 + options.length * 32)
     radius: 16
     color: Theme.surfaceContainer
     border.color: Theme.outlineVariant
@@ -88,7 +83,6 @@ Rectangle {
     function choose(value) {
         switch (page) {
         case "Change Font": adjusted({ fontFamily: value }); break
-        case "Change Color": adjusted({ textColor: value }); break
         case "Appearance Animation":
             if (value === "direction")
                 page = "Enter Direction"
@@ -126,7 +120,12 @@ Rectangle {
         }
     }
 
-    onPageChanged: choices.positionViewAtBeginning()
+    onPageChanged: {
+        if (colorPage)
+            colorScroll.contentY = 0
+        else
+            choices.positionViewAtBeginning()
+    }
     onVisibleChanged: if (visible) page = ""
 
     ActionButton {
@@ -161,6 +160,7 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.margins: 7
+        visible: !root.colorPage
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         model: root.visible ? root.options : []
@@ -177,6 +177,31 @@ Rectangle {
             flat: true
             selected: modelData.value === root.selection
             onClicked: root.choose(modelData.value)
+        }
+    }
+
+    Flickable {
+        id: colorScroll
+
+        anchors.top: navigation.bottom
+        anchors.bottom: parent.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.margins: 7
+        visible: root.colorPage
+        clip: true
+        contentWidth: width
+        contentHeight: clockPalette.implicitHeight
+        boundsBehavior: Flickable.StopAtBounds
+        interactive: contentHeight > height
+
+        ColorPicker {
+            id: clockPalette
+
+            width: colorScroll.width
+            label: "Clock color"
+            value: root.settings.textColor
+            onSelected: color => root.adjusted({ textColor: color })
         }
     }
 }

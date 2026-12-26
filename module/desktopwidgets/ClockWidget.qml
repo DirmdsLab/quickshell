@@ -11,15 +11,38 @@ Item {
     property real sizeFactor: 1
     readonly property bool cardStyle: settings.style === "iphone"
     readonly property bool compactStyle: settings.style === "compact"
-    readonly property real padding: (cardStyle ? 20 : settings.background ? 12 : 0) * sizeFactor
+    readonly property real padding: !settings.background ? 0 : (cardStyle ? 20 : 12) * sizeFactor
+    readonly property int defaultEdgeInset: Math.round(timeLabel.font.pixelSize / 8)
+    readonly property bool centerText: settings.background && (cardStyle || compactStyle)
+    readonly property bool hasExtraText: settings.showExtraText && settings.extraText.length > 0
     readonly property string clockTime: Qt.formatTime(clock.date, "HH:mm")
     readonly property string clockDate: clock.date.toLocaleDateString(Qt.locale(),
         cardStyle ? "ddd, d MMM" : compactStyle ? "d MMM yyyy" : "dddd, d MMMM yyyy")
 
-    implicitWidth: Math.ceil(Math.max(cardStyle ? 180 * sizeFactor : 0,
+    readonly property real topInset: settings.background ? 0
+        : timeLabel.baselineOffset + timeMetrics.tightBoundingRect(timeLabel.text).y
+    readonly property Text lastLabel: hasExtraText ? extraLabel : dateLabel
+    readonly property FontMetrics lastMetrics: hasExtraText ? extraMetrics : dateMetrics
+    readonly property rect lastInk: lastMetrics.tightBoundingRect(lastLabel.text)
+    readonly property real bottomInset: settings.background ? 0 : lastLabel.height - lastLabel.baselineOffset
+        - lastInk.y - lastInk.height
+
+    implicitWidth: Math.ceil(Math.max(settings.background && cardStyle ? 180 * sizeFactor : 0,
         Math.max(timeLabel.implicitWidth, dateLabel.implicitWidth,
-            extraLabel.visible ? Math.min(maximumTextWidth, extraLabel.implicitWidth) : 0) + 2 * padding))
-    implicitHeight: Math.ceil(labels.implicitHeight + 2 * padding)
+            hasExtraText ? Math.min(maximumTextWidth, extraLabel.implicitWidth) : 0) + 2 * padding))
+    implicitHeight: Math.ceil(labels.implicitHeight + 2 * padding - topInset - bottomInset)
+
+    function rightBearing(metrics, textItem) {
+        if (settings.background || textItem.horizontalAlignment !== Text.AlignRight
+            || textItem.implicitWidth > textItem.width)
+            return 0
+        const ink = metrics.tightBoundingRect(textItem.text)
+        return metrics.advanceWidth(textItem.text) - ink.x - ink.width
+    }
+
+    FontMetrics { id: timeMetrics; font: timeLabel.font }
+    FontMetrics { id: dateMetrics; font: dateLabel.font }
+    FontMetrics { id: extraMetrics; font: extraLabel.font }
 
     SystemClock {
         id: clock
@@ -49,14 +72,15 @@ Item {
 
         anchors.right: parent.right
         anchors.rightMargin: root.padding
-        anchors.verticalCenter: parent.verticalCenter
+        y: root.settings.background ? (root.height - height) / 2 : -root.topInset
         width: root.width - 2 * root.padding
         spacing: (root.cardStyle ? 4 : 2) * root.sizeFactor
 
         Text {
             id: timeLabel
+            x: root.rightBearing(timeMetrics, timeLabel)
             width: labels.width
-            horizontalAlignment: root.cardStyle || root.compactStyle ? Text.AlignHCenter : Text.AlignRight
+            horizontalAlignment: root.centerText ? Text.AlignHCenter : Text.AlignRight
             text: root.clockTime
             color: root.settings.textColor
             font.family: root.settings.fontFamily
@@ -65,8 +89,9 @@ Item {
 
         Text {
             id: dateLabel
+            x: root.rightBearing(dateMetrics, dateLabel)
             width: labels.width
-            horizontalAlignment: root.cardStyle || root.compactStyle ? Text.AlignHCenter : Text.AlignRight
+            horizontalAlignment: root.centerText ? Text.AlignHCenter : Text.AlignRight
             text: root.cardStyle ? root.clockDate.toLocaleUpperCase() : root.clockDate
             color: root.settings.textColor
             font.family: root.settings.fontFamily
@@ -76,7 +101,8 @@ Item {
         Text {
             id: extraLabel
 
-            visible: root.settings.showExtraText && text.length > 0
+            visible: root.hasExtraText
+            x: root.rightBearing(extraMetrics, extraLabel)
             width: labels.width
             horizontalAlignment: {
                 switch (root.settings.extraTextAlignment) {

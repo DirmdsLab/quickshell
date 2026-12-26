@@ -98,7 +98,7 @@ Scope {
             exclusionMode: ExclusionMode.Ignore
             WlrLayershell.namespace: "uwu-desktop-widgets"
             WlrLayershell.layer: WlrLayer.Bottom
-            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+            WlrLayershell.keyboardFocus: menu.visible && menu.colorPage ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
             mask: Region {
                 // The compositor sends input here only where no higher layer or application covers the desktop.
                 width: window.width
@@ -220,8 +220,10 @@ Scope {
                 sizeFactor: Math.max(0.5, Math.min(2, window.layout.scale ?? 1))
                 width: implicitWidth
                 height: implicitHeight
-                x: Math.max(0, window.width - width - Math.max(0, window.layout.right ?? 32))
-                y: Math.max(0, Math.min(window.height - height, window.layout.top ?? 24))
+                x: Math.max(0, window.width - width - Math.max(0, window.layout.right
+                    ?? (settings.background ? 32 : defaultEdgeInset)))
+                y: Math.max(0, Math.min(window.height - height, window.layout.top
+                    ?? (settings.background ? 24 : defaultEdgeInset)))
                 opacity: window.reveal
                 visible: window.clockActive || window.reveal > 0
                 transform: [

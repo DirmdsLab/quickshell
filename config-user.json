@@ -40,22 +40,22 @@
     "exitDirection": "right",
     "layouts": {
       "DP-1": {
-        "right": 26,
-        "top": 0,
-        "scale": 1.040646701388889
+        "right": 13,
+        "top": 15,
+        "scale": 1.2261718750000001
       }
     }
   },
   "desktopWidgetsVisible": true,
   "desktopAudioBars": {
     "enabled": true,
-    "opacity": 69,
+    "opacity": 20,
     "maximumHeight": 100,
     "barCount": 30,
     "barGap": 8,
     "color": "#ffffff",
     "gradientEnabled": true,
-    "gradientStart": 50,
+    "gradientStart": 20,
     "gradientTopColor": "#56d9e8",
     "gradientBottomColor": "#ffffff",
     "style": "rounded"

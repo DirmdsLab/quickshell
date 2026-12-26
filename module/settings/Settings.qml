@@ -287,6 +287,13 @@ FloatingWindow {
                 }
             }
 
+            ColorPicker {
+                Layout.fillWidth: true
+                label: "Clock color"
+                value: Preferences.desktopClock.textColor
+                onSelected: color => Preferences.updateDesktopClock({ textColor: color })
+            }
+
             DesktopWidgetsModule.DesktopAudioSettings {
                 Layout.fillWidth: true
             }
