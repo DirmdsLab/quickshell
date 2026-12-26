@@ -14,7 +14,7 @@ PanelWindow {
     signal allOverlaysRequested()
 
     property bool open: false
-    property bool audioSettingsOpen: false
+    property string settingsPage: ""
     property point cursorPosition: Qt.point(0, 0)
 
     anchors { top: true; right: true; bottom: true; left: true }
@@ -41,10 +41,14 @@ PanelWindow {
 
     function showAt(point) {
         cursorPosition = point
-        audioSettingsOpen = false
-        menuScroll.contentY = 0
+        showSettings("")
         grabDelay.restart()
         open = true
+    }
+
+    function showSettings(page) {
+        settingsPage = page
+        menuScroll.contentY = 0
     }
 
     function close() {
@@ -85,7 +89,7 @@ PanelWindow {
 
         x: Math.max(0, Math.min(root.cursorPosition.x, root.width - width))
         y: Math.max(0, Math.min(root.cursorPosition.y, root.height - height))
-        width: Math.max(1, Math.min(root.audioSettingsOpen ? 356 : 224, root.width))
+        width: Math.max(1, Math.min(root.settingsPage ? 356 : 224, root.width))
         height: Math.max(1, Math.min(menuScroll.contentHeight + 2 * inset, root.height))
         radius: 16
         color: Theme.surfaceContainer
@@ -105,7 +109,7 @@ PanelWindow {
             anchors.fill: parent
             anchors.margins: menuCard.inset
             contentWidth: width
-            contentHeight: root.audioSettingsOpen ? audioSettingsPage.implicitHeight : actions.implicitHeight
+            contentHeight: root.settingsPage ? settingsPanel.implicitHeight : actions.implicitHeight
             boundsBehavior: Flickable.StopAtBounds
             interactive: contentHeight > height
             clip: true
@@ -114,7 +118,7 @@ PanelWindow {
                 id: actions
                 width: menuCard.width - 2 * menuCard.inset
                 spacing: 2
-                visible: !root.audioSettingsOpen
+                visible: !root.settingsPage
 
                 ContextAction {
                     text: Preferences.desktopWidgetsVisible ? "Hide Widgets" : "Show Widgets"
@@ -134,10 +138,12 @@ PanelWindow {
 
                 ContextAction {
                     text: "Audio Bar Settings"
-                    onClicked: {
-                        root.audioSettingsOpen = true
-                        menuScroll.contentY = 0
-                    }
+                    onClicked: root.showSettings("audio")
+                }
+
+                ContextAction {
+                    text: "Desktop Selection Settings"
+                    onClicked: root.showSettings("selection")
                 }
 
                 ContextAction {
@@ -169,21 +175,24 @@ PanelWindow {
             }
 
             Column {
-                id: audioSettingsPage
+                id: settingsPanel
 
                 width: menuCard.width - 2 * menuCard.inset
-                visible: root.audioSettingsOpen
+                visible: !!root.settingsPage
 
                 ContextAction {
                     text: "Back"
-                    onClicked: {
-                        root.audioSettingsOpen = false
-                        menuScroll.contentY = 0
-                    }
+                    onClicked: root.showSettings("")
                 }
 
                 DesktopAudioSettings {
-                    width: audioSettingsPage.width
+                    width: settingsPanel.width
+                    visible: root.settingsPage === "audio"
+                }
+
+                DesktopSelectionSettings {
+                    width: settingsPanel.width
+                    visible: root.settingsPage === "selection"
                 }
             }
         }

@@ -25,6 +25,13 @@ Scope {
         barCount: Preferences.desktopAudioBars.barCount
     }
 
+    Timer {
+        id: clientRefresh
+
+        interval: 40
+        onTriggered: Hyprland.refreshToplevels()
+    }
+
     Connections {
         target: Hyprland
 
@@ -45,12 +52,9 @@ Scope {
                     desktop.specialWorkspaceOpen = undefined
             }
 
-            // Newer Hyprland versions can report a workspace address instead of its name.
-            if (event.name === "openwindow") {
-                const [, workspaceName] = event.parse(4)
-                if (!Hyprland.workspaces.values.some(workspace => workspace.name === workspaceName))
-                    Hyprland.refreshToplevels()
-            }
+            // The native model needs a client snapshot for floating state.
+            if (event.name === "openwindow" || event.name === "changefloatingmode")
+                clientRefresh.restart()
         }
     }
 
@@ -70,12 +74,12 @@ Scope {
             readonly property bool hasSpecialWorkspace: specialWorkspaceOpen
                 ?? (!!specialWorkspaceInfo?.name || !!specialWorkspaceInfo?.id)
 
-            readonly property bool desktopEmpty: workspace?.toplevels.values.length === 0
-                && !hasSpecialWorkspace
-            readonly property bool audioBarsActive: desktopEmpty && Preferences.desktopAudioBars.enabled
+            readonly property bool desktopVisible: !!workspace && !hasSpecialWorkspace
+                && !workspace.toplevels.values.some(toplevel => toplevel.lastIpcObject?.floating === false)
+            readonly property bool audioBarsActive: desktopVisible && Preferences.desktopAudioBars.enabled
                 && !Preferences.overlaysPaused
             readonly property var settings: Preferences.desktopClock
-            readonly property bool clockActive: Preferences.desktopWidgetsVisible && desktopEmpty
+            readonly property bool clockActive: Preferences.desktopWidgetsVisible && desktopVisible
             readonly property bool clockInteractive: clockActive && !revealAnimation.running && reveal === 1
             readonly property var layout: previewLayout ?? settings.layouts?.[modelData.name] ?? {}
             property var previewLayout: null
@@ -166,8 +170,14 @@ Scope {
             }
 
             onClockActiveChanged: updateVisibility()
-            onWorkspaceChanged: desktopMenu.close()
-            onHasSpecialWorkspaceChanged: desktopMenu.close()
+            onWorkspaceChanged: {
+                desktopMenu.close()
+                desktopSelection.reset()
+            }
+            onHasSpecialWorkspaceChanged: {
+                desktopMenu.close()
+                desktopSelection.reset()
+            }
             Component.onCompleted: updateVisibility()
 
             DesktopAudioBars {
@@ -176,6 +186,14 @@ Scope {
                 active: window.audioBarsActive
                 settings: Preferences.desktopAudioBars
                 levels: spectrum.levels
+            }
+
+            DesktopSelection {
+                id: desktopSelection
+
+                anchors.fill: parent
+                enabled: Preferences.desktopSelectionEnabled && !desktopMenu.open && !window.menuOpen
+                selectionColor: Preferences.desktopSelectionColor
             }
 
             MouseArea {

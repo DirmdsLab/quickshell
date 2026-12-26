@@ -54,6 +54,8 @@ Item {
     })
     property var desktopClock: desktopClockDefaults
     property bool desktopWidgetsVisible: true
+    property bool desktopSelectionEnabled: true
+    property string desktopSelectionColor: "#7aa2f7"
     readonly property var desktopAudioBarsDefaults: Object.freeze({
         enabled: true, opacity: 30, maximumHeight: 70, barCount: 16, barGap: 6,
         color: "#ffffff", gradientEnabled: false, gradientStart: 0,
@@ -90,7 +92,7 @@ Item {
         apply("desktopAudioBars", Object.assign({}, desktopAudioBars, changes))
     }
 
-    function audioBarColor(value, fallback) {
+    function hexColorOrDefault(value, fallback) {
         return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : fallback
     }
 
@@ -135,6 +137,8 @@ Item {
             lyricsVisualizerHeight: lyricsVisualizerHeight,
             desktopClock: desktopClock,
             desktopWidgetsVisible: desktopWidgetsVisible,
+            desktopSelectionEnabled: desktopSelectionEnabled,
+            desktopSelectionColor: desktopSelectionColor,
             desktopAudioBars: desktopAudioBars
         })
         const serialized = JSON.stringify(next, null, 2) + "\n"
@@ -363,6 +367,9 @@ Item {
             }
             if (typeof saved.desktopWidgetsVisible === "boolean")
                 desktopWidgetsVisible = saved.desktopWidgetsVisible
+            if (typeof saved.desktopSelectionEnabled === "boolean")
+                desktopSelectionEnabled = saved.desktopSelectionEnabled
+            desktopSelectionColor = hexColorOrDefault(saved.desktopSelectionColor, desktopSelectionColor)
             if (saved.desktopAudioBars && typeof saved.desktopAudioBars === "object") {
                 const bars = saved.desktopAudioBars
                 const defaults = desktopAudioBarsDefaults
@@ -373,12 +380,12 @@ Item {
                         ? Math.max(5, Math.min(100, Math.round(bars.maximumHeight))) : defaults.maximumHeight,
                     barCount: Number.isFinite(bars.barCount) ? Math.max(4, Math.min(64, Math.round(bars.barCount))) : defaults.barCount,
                     barGap: Number.isFinite(bars.barGap) ? Math.max(0, Math.min(48, Math.round(bars.barGap))) : defaults.barGap,
-                    color: audioBarColor(bars.color, defaults.color),
+                    color: hexColorOrDefault(bars.color, defaults.color),
                     gradientEnabled: bars.gradientEnabled === true,
                     gradientStart: Number.isFinite(bars.gradientStart)
                         ? Math.max(0, Math.min(100, Math.round(bars.gradientStart))) : defaults.gradientStart,
-                    gradientTopColor: audioBarColor(bars.gradientTopColor, defaults.gradientTopColor),
-                    gradientBottomColor: audioBarColor(bars.gradientBottomColor, defaults.gradientBottomColor),
+                    gradientTopColor: hexColorOrDefault(bars.gradientTopColor, defaults.gradientTopColor),
+                    gradientBottomColor: hexColorOrDefault(bars.gradientBottomColor, defaults.gradientBottomColor),
                     style: ["square", "rounded", "pill"].includes(bars.style) ? bars.style : defaults.style
                 }
             }
