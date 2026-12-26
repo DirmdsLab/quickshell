@@ -28,7 +28,7 @@
   "performanceGpu": "",
   "desktopClock": {
     "fontFamily": "Cherry Bomb One",
-    "textColor": "#000000",
+    "textColor": "#ffffff",
     "style": "default",
     "background": false,
     "extraText": "UwU",
@@ -40,19 +40,24 @@
     "exitDirection": "right",
     "layouts": {
       "DP-1": {
-        "right": 18,
-        "top": 908,
-        "scale": 1.3464192708333333
+        "right": 26,
+        "top": 0,
+        "scale": 1.040646701388889
       }
     }
   },
   "desktopWidgetsVisible": true,
   "desktopAudioBars": {
     "enabled": true,
-    "opacity": 30,
-    "maximumHeight": 70,
-    "barCount": 16,
+    "opacity": 69,
+    "maximumHeight": 100,
+    "barCount": 30,
+    "barGap": 8,
     "color": "#ffffff",
-    "style": "square"
+    "gradientEnabled": true,
+    "gradientStart": 50,
+    "gradientTopColor": "#56d9e8",
+    "gradientBottomColor": "#ffffff",
+    "style": "rounded"
   }
 }

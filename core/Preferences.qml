@@ -55,7 +55,9 @@ Item {
     property var desktopClock: desktopClockDefaults
     property bool desktopWidgetsVisible: true
     readonly property var desktopAudioBarsDefaults: Object.freeze({
-        enabled: true, opacity: 30, maximumHeight: 70, barCount: 16, color: "#ffffff", style: "square"
+        enabled: true, opacity: 30, maximumHeight: 70, barCount: 16, barGap: 6,
+        color: "#ffffff", gradientEnabled: false, gradientStart: 0,
+        gradientTopColor: "#ffffff", gradientBottomColor: "#7aa2f7", style: "square"
     })
     property var desktopAudioBars: desktopAudioBarsDefaults
     readonly property var desktopClockTextAlignments: [
@@ -86,6 +88,10 @@ Item {
 
     function updateDesktopAudioBars(changes) {
         apply("desktopAudioBars", Object.assign({}, desktopAudioBars, changes))
+    }
+
+    function audioBarColor(value, fallback) {
+        return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : fallback
     }
 
     function queueSave() {
@@ -366,7 +372,13 @@ Item {
                     maximumHeight: Number.isFinite(bars.maximumHeight)
                         ? Math.max(5, Math.min(100, Math.round(bars.maximumHeight))) : defaults.maximumHeight,
                     barCount: Number.isFinite(bars.barCount) ? Math.max(4, Math.min(64, Math.round(bars.barCount))) : defaults.barCount,
-                    color: typeof bars.color === "string" && /^#[0-9a-f]{6}$/i.test(bars.color) ? bars.color : defaults.color,
+                    barGap: Number.isFinite(bars.barGap) ? Math.max(0, Math.min(48, Math.round(bars.barGap))) : defaults.barGap,
+                    color: audioBarColor(bars.color, defaults.color),
+                    gradientEnabled: bars.gradientEnabled === true,
+                    gradientStart: Number.isFinite(bars.gradientStart)
+                        ? Math.max(0, Math.min(100, Math.round(bars.gradientStart))) : defaults.gradientStart,
+                    gradientTopColor: audioBarColor(bars.gradientTopColor, defaults.gradientTopColor),
+                    gradientBottomColor: audioBarColor(bars.gradientBottomColor, defaults.gradientBottomColor),
                     style: ["square", "rounded", "pill"].includes(bars.style) ? bars.style : defaults.style
                 }
             }
