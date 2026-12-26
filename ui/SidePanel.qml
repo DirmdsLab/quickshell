@@ -8,6 +8,7 @@ FocusScope {
 
     default property alias panelContent: content.data
     property bool open: false
+    property bool escapeEnabled: true
     property bool leftSide: false
     readonly property bool hovered: pointer.hovered
     readonly property int cornerRadius: 27
@@ -31,7 +32,7 @@ FocusScope {
     Shortcut {
         sequence: "Escape"
         context: Qt.WindowShortcut
-        enabled: root.open
+        enabled: root.open && root.escapeEnabled
         onActivated: root.hide()
     }
 

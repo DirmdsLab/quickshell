@@ -27,7 +27,12 @@ ShellRoot {
     }
     readonly property var commandOverlay: activeOverlay?.hasActiveInteraction ? activeOverlay : preferredOverlay
 
+    function overlayForScreen(screen) {
+        return overlays.instances.find(window => window.screen === screen)
+    }
+
     function openSettings(page) {
+        desktopWidgets.dismissContextMenus()
         dmenuRequests.cancel()
         if (root.activeOverlay?.hasActiveInteraction)
             root.activeOverlay.dismissPanels()
@@ -35,6 +40,7 @@ ShellRoot {
     }
 
     function activate(window, panelName) {
+        desktopWidgets.dismissContextMenus()
         if (panelName !== "dmenu")
             dmenuRequests.cancel()
         if (root.activeOverlay !== window && root.activeOverlay?.hasActiveInteraction)
@@ -58,7 +64,17 @@ ShellRoot {
     }
 
     DesktopWidgets {
+        id: desktopWidgets
         onSettingsRequested: root.openSettings("desktopwidgets")
+        onWorkspacesRequested: screen => root.overlayForScreen(screen)?.openMenu("workspaces", false)
+        onAllOverlaysRequested: screen => root.overlayForScreen(screen)?.showAllOverlays()
+    }
+
+    IpcHandler {
+        target: "widgets"
+        function toggle(): void { Preferences.apply("desktopWidgetsVisible", !Preferences.desktopWidgetsVisible) }
+        function show(): void { Preferences.apply("desktopWidgetsVisible", true) }
+        function hide(): void { Preferences.apply("desktopWidgetsVisible", false) }
     }
 
     NotificationCenter {
@@ -77,7 +93,8 @@ ShellRoot {
     Binding {
         target: SystemState
         property: "live"
-        value: settingsWindow.open || ["quicksettings", "navbar", "edgelevels"].includes(root.activeOverlay?.menu)
+        value: settingsWindow.open || root.activeOverlay?.allOverlaysOpen === true
+            || ["quicksettings", "navbar", "edgelevels"].includes(root.activeOverlay?.menu)
     }
 
     LauncherIpc {

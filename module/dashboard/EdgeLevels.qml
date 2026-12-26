@@ -10,10 +10,13 @@ SidePanel {
 
     readonly property bool adjusting: volume.pressed || brightness.pressed
 
+    width: 78
+    height: 300
+
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 9
-        spacing: 7
+        anchors.margins: 17
+        spacing: 10
 
         VerticalLevel {
             id: volume

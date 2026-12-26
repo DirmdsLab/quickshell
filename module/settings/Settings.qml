@@ -231,9 +231,9 @@ FloatingWindow {
                 detail: "Show the clock on empty workspaces."
 
                 ActionButton {
-                    text: Preferences.desktopClock.enabled ? "On" : "Off"
-                    selected: Preferences.desktopClock.enabled
-                    onClicked: Preferences.updateDesktopClock({ enabled: !Preferences.desktopClock.enabled })
+                    text: Preferences.desktopWidgetsVisible ? "On" : "Off"
+                    selected: Preferences.desktopWidgetsVisible
+                    onClicked: Preferences.apply("desktopWidgetsVisible", !Preferences.desktopWidgetsVisible)
                 }
             }
 

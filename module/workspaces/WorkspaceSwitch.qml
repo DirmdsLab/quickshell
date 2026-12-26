@@ -16,7 +16,7 @@ Item {
         return name === "special" || name.startsWith("special:")
     }
 
-    function switchTo(name, destinationMonitor, sourceMonitor, windowAddress) {
+    function switchTo(name, destinationMonitor, sourceMonitor, windowAddress, useSelector) {
         if (!name || /[\r\n\u0000]/.test(name))
             return
 
@@ -24,6 +24,7 @@ Item {
             name: name.startsWith("name:") ? name.slice(5) : name,
             destinationMonitor: destinationMonitor,
             sourceMonitor: sourceMonitor,
+            useSelector: !!useSelector,
             windowAddress: String(windowAddress || "").replace(/^0x/i, "").toLowerCase()
         }
         if (!next.name)
@@ -91,7 +92,7 @@ Item {
         const target = request
         const focused = monitors.find(monitor => monitor.focused)
         const fromHover = monitors.find(monitor => monitor.name === target.sourceMonitor)
-        const source = specialOn(fromHover) ? fromHover : focused || fromHover
+        const source = target.useSelector || specialOn(fromHover) ? fromHover || focused : focused || fromHover
         const destination = monitors.find(monitor => monitor.name === target.destinationMonitor)
             || (isSpecial(target.name) ? monitors.find(monitor => specialOn(monitor) === target.name) : null)
             || source
@@ -123,7 +124,7 @@ Item {
             }
 
             focus(destination)
-            const workspace = /^\d+$/.test(target.name) ? target.name : "name:" + target.name
+            const workspace = target.useSelector || /^\d+$/.test(target.name) ? target.name : "name:" + target.name
             plan.push(dispatch(["workspace", workspace],
                 "hl.dsp.focus({ workspace = " + JSON.stringify(workspace) + " })"))
         }

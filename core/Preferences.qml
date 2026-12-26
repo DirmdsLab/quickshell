@@ -49,10 +49,11 @@ Item {
     property bool lyricsVisualizer: lyricsDefaults.lyricsVisualizer
     readonly property var desktopClockDefaults: Object.freeze({
         fontFamily: "Cherry Bomb One", textColor: "#ffffff", style: "default", background: false,
-        enabled: true, extraText: "", showExtraText: false, extraTextAlignment: "",
+        extraText: "", showExtraText: false, extraTextAlignment: "",
         enterAnimation: "none", exitAnimation: "none", enterDirection: "top", exitDirection: "top", layouts: {}
     })
     property var desktopClock: desktopClockDefaults
+    property bool desktopWidgetsVisible: true
     readonly property var desktopClockTextAlignments: [
         { label: "Left", value: "left" }, { label: "Center", value: "center" }, { label: "Right", value: "right" }
     ]
@@ -118,7 +119,8 @@ Item {
             lyricsAutoFollow: lyricsAutoFollow,
             lyricsVisualizer: lyricsVisualizer,
             lyricsVisualizerHeight: lyricsVisualizerHeight,
-            desktopClock: desktopClock
+            desktopClock: desktopClock,
+            desktopWidgetsVisible: desktopWidgetsVisible
         })
         const serialized = JSON.stringify(next, null, 2) + "\n"
         if (file.text() === serialized)
@@ -338,8 +340,14 @@ Item {
                 performanceGpu = saved.performanceGpu
             if (Array.isArray(saved.mutedApps))
                 mutedApps = saved.mutedApps.filter(app => typeof app === "string")
-            if (saved.desktopClock && typeof saved.desktopClock === "object" && !Array.isArray(saved.desktopClock))
-                desktopClock = Object.assign({}, desktopClockDefaults, saved.desktopClock)
+            if (saved.desktopClock && typeof saved.desktopClock === "object" && !Array.isArray(saved.desktopClock)) {
+                const clock = Object.assign({}, saved.desktopClock)
+                desktopWidgetsVisible = clock.enabled !== false
+                delete clock.enabled
+                desktopClock = Object.assign({}, desktopClockDefaults, clock)
+            }
+            if (typeof saved.desktopWidgetsVisible === "boolean")
+                desktopWidgetsVisible = saved.desktopWidgetsVisible
             return true
         } catch (error) {
             reportConfigError("Could not read " + name + ": " + error)

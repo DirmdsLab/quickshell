@@ -6,6 +6,7 @@ usage() {
     local name="${0##*/}"
     printf 'Usage: %s [-p CONFIG] TARGET [ACTION [ARG...]]\n' "$name"
     printf '       %s [-p CONFIG] overlays [toggle|disable|enable]\n' "$name"
+    printf '       %s [-p CONFIG] widgets [toggle|show|hide]\n' "$name"
     printf '       %s [-p CONFIG] --dmenu [-p PROMPT] [--no-custom]\n' "$name"
     printf 'Panels (default action: toggle): launcher, clipboard, quicksettings,\n'
     printf '                                navbar, dashboard, edgelevels, settings, workspaces\n'
@@ -63,6 +64,13 @@ case "$target" in
             *) fail "Unknown overlays action: $1" ;;
         esac
         target=appearance
+        ;;
+    widgets)
+        (( $# <= 1 )) || fail "The widgets command takes at most one action."
+        case "${1:-toggle}" in
+            toggle|show|hide) default_action=toggle ;;
+            *) fail "Unknown widgets action: $1" ;;
+        esac
         ;;
     launcher|clipboard|quicksettings|navbar|dashboard|edgelevels|settings|workspaces)
         default_action=toggle

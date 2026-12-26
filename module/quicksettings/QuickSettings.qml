@@ -15,8 +15,9 @@ PanelCard {
 
     outlineFrame: false
     width: parent ? Math.max(1, Math.min(436, parent.width - 16)) : 436
-    height: Math.max(1, Math.min(parent ? parent.height - 12 : 540, 540,
+    implicitHeight: Math.max(1, Math.min(parent ? parent.height - 12 : 540, 540,
         44 + header.implicitHeight + controls.implicitHeight))
+    height: implicitHeight
     attachToBottom: true
     anchors.bottom: parent.bottom
     anchors.right: parent.right

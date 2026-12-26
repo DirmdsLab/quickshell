@@ -11,6 +11,7 @@ AbstractButton {
     id: root
 
     required property var workspace
+    property bool addWorkspace: false
     property bool highlighted: false
     property bool captureAllowed: false
     property int captureLimit: 6
@@ -37,7 +38,7 @@ AbstractButton {
     }
 
     text: displayName
-    Accessible.name: [displayName, monitorName, focusedWorkspace ? "Current workspace" : "",
+    Accessible.name: addWorkspace ? "Focus an empty workspace" : [displayName, monitorName, focusedWorkspace ? "Current workspace" : "",
         windows.length > 1 ? windows.length + " windows" : ""].filter(Boolean).join(", ")
     hoverEnabled: true
     focusPolicy: Qt.NoFocus
@@ -91,8 +92,18 @@ AbstractButton {
             NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
         }
 
+        Text {
+            anchors.centerIn: parent
+            visible: root.addWorkspace
+            text: "+"
+            color: Theme.primary
+            font.pixelSize: Math.max(1, Math.round(Math.min(parent.width, parent.height) * 0.32))
+            font.weight: Font.Medium
+        }
+
         Rectangle {
             id: backdrop
+            visible: !root.addWorkspace
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
@@ -216,6 +227,7 @@ AbstractButton {
 
         RowLayout {
             id: footer
+            visible: !root.addWorkspace
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom

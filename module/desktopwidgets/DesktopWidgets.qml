@@ -10,6 +10,13 @@ Scope {
     id: root
 
     signal settingsRequested()
+    signal workspacesRequested(ShellScreen screen)
+    signal allOverlaysRequested(ShellScreen screen)
+
+    function dismissContextMenus() {
+        for (const desktop of desktops.instances)
+            desktop.dismissContextMenu()
+    }
 
     Connections {
         target: Hyprland
@@ -29,6 +36,7 @@ Scope {
     }
 
     Variants {
+        id: desktops
         model: Quickshell.screens
 
         PanelWindow {
@@ -45,7 +53,7 @@ Scope {
             readonly property bool desktopEmpty: workspace?.toplevels.values.length === 0
                 && (!specialWorkspaceName || specialWorkspace?.toplevels.values.length === 0)
             readonly property var settings: Preferences.desktopClock
-            readonly property bool clockActive: settings.enabled && desktopEmpty
+            readonly property bool clockActive: Preferences.desktopWidgetsVisible && desktopEmpty
             readonly property bool clockInteractive: clockActive && !revealAnimation.running && reveal === 1
             readonly property var layout: previewLayout ?? settings.layouts?.[modelData.name] ?? {}
             property var previewLayout: null
@@ -70,26 +78,12 @@ Scope {
             WlrLayershell.layer: WlrLayer.Bottom
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
             mask: Region {
-                // Restrict the Wayland input region to the clock and its open menu.
-                x: -1
-                y: -1
-                width: 1
-                height: 1
-
-                Region {
-                    x: Math.floor(clockWidget.x)
-                    y: Math.floor(clockWidget.y)
-                    width: window.clockInteractive ? Math.ceil(clockWidget.width) : 0
-                    height: Math.ceil(clockWidget.height)
-                }
-
-                Region {
-                    x: Math.floor(menu.x)
-                    y: Math.floor(menu.y)
-                    width: menu.visible ? Math.ceil(menu.width) : 0
-                    height: Math.ceil(menu.height)
-                }
+                // The compositor sends input here only where no higher layer or application covers the desktop.
+                width: window.width
+                height: window.height
             }
+
+            function dismissContextMenu() { desktopMenu.close() }
 
             function slideOffset(direction) {
                 switch (direction) {
@@ -150,7 +144,28 @@ Scope {
             }
 
             onClockActiveChanged: updateVisibility()
+            onWorkspaceChanged: desktopMenu.close()
+            onSpecialWorkspaceNameChanged: desktopMenu.close()
             Component.onCompleted: updateVisibility()
+
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.RightButton
+                onClicked: mouse => {
+                    window.menuOpen = false
+                    window.finishEdit(false)
+                    root.dismissContextMenus()
+                    desktopMenu.showAt(Qt.point(mouse.x, mouse.y))
+                }
+            }
+
+            DesktopContextMenu {
+                id: desktopMenu
+
+                screen: window.modelData
+                onWorkspacesRequested: root.workspacesRequested(window.modelData)
+                onAllOverlaysRequested: root.allOverlaysRequested(window.modelData)
+            }
 
             ParallelAnimation {
                 id: revealAnimation

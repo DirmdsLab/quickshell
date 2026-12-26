@@ -6,6 +6,7 @@ FocusScope {
 
     default property alias panelContent: foreground.data
     property bool open: false
+    property bool escapeEnabled: true
     property bool outlineFrame: true
     property real originX: width / 2
     property bool attachToBottom: false
@@ -126,7 +127,7 @@ FocusScope {
     Shortcut {
         sequence: "Escape"
         context: Qt.WindowShortcut
-        enabled: root.open
+        enabled: root.open && root.escapeEnabled
         onActivated: root.hide()
     }
 }

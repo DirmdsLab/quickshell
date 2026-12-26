@@ -120,7 +120,7 @@ Rectangle {
             if (value === "Move" || value === "Resize")
                 editRequested(value.toLowerCase())
             else if (value === "Turn Off Widget")
-                adjusted({ enabled: false })
+                Preferences.apply("desktopWidgetsVisible", false)
             else
                 page = value
         }

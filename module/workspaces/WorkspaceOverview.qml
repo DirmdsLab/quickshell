@@ -46,13 +46,15 @@ FocusScope {
     readonly property var specialWorkspaces: listedWorkspaces.filter(workspace => workspaceSwitch.isSpecial(workspace.name))
         .sort((left, right) => left.name.localeCompare(right.name))
     readonly property var workspaces: regularWorkspaces.concat(specialWorkspaces)
-    readonly property int columns: Math.max(1, Math.min(5, Math.max(regularWorkspaces.length, specialWorkspaces.length),
+    readonly property var regularTiles: regularWorkspaces.concat([null])
+    readonly property var tiles: regularTiles.concat(specialWorkspaces)
+    readonly property int columns: Math.max(1, Math.min(5, Math.max(regularTiles.length, specialWorkspaces.length),
         Math.floor((width - 2 * pageMargin) / 285)))
     readonly property int cellWidth: Math.max(1, Math.floor(Math.min(510 * columns, width - 2 * pageMargin) / columns))
     readonly property int cellHeight: Math.max(124, Math.min(315, Math.round(cellWidth * 0.62 + 28)))
     readonly property var rows: {
         const result = []
-        const groups = [regularWorkspaces, specialWorkspaces]
+        const groups = [regularTiles, specialWorkspaces]
         let firstIndex = 0
         for (const group of groups) {
             if (group.length === 0)
@@ -114,8 +116,6 @@ FocusScope {
     }
 
     function moveSelection(horizontal, vertical) {
-        if (workspaces.length === 0)
-            return
         const relativeRows = rows.filter(row => !row.divider)
         const currentRow = relativeRows.findIndex(row => selectedIndex >= row.firstIndex
             && selectedIndex < row.firstIndex + row.workspaces.length)
@@ -126,7 +126,7 @@ FocusScope {
                 selectedIndex = nextRow.firstIndex + Math.min(column, nextRow.workspaces.length - 1)
             }
         } else {
-            selectedIndex = Math.max(0, Math.min(workspaces.length - 1, selectedIndex + horizontal))
+            selectedIndex = Math.max(0, Math.min(tiles.length - 1, selectedIndex + horizontal))
         }
         scrollToSelection()
     }
@@ -166,6 +166,23 @@ FocusScope {
         workspaceSwitch.switchTo(name, workspace?.monitor?.name || "", sourceMonitor, windowAddress)
     }
 
+    function focusEmptyWorkspace() {
+        if (!open)
+            return
+        switchDelay.stop()
+        hide()
+        workspaceSwitch.switchTo("empty", sourceMonitor, sourceMonitor, "", true)
+    }
+
+    function activateTile(workspace) {
+        if (workspace === null)
+            focusEmptyWorkspace()
+        else
+            selectWorkspace(workspace)
+    }
+
+    onTilesChanged: selectedIndex = Math.max(0, Math.min(selectedIndex, tiles.length - 1))
+
     onOpenChanged: {
         if (!open)
             return
@@ -174,7 +191,7 @@ FocusScope {
         Qt.callLater(() => {
             if (!root.open)
                 return
-            root.selectedIndex = Math.max(0, root.workspaces.findIndex(workspace => workspace.focused))
+            root.selectedIndex = Math.max(0, root.tiles.findIndex(workspace => workspace?.focused))
             root.scrollToSelection()
         })
     }
@@ -311,8 +328,8 @@ FocusScope {
                 Keys.onRightPressed: root.moveSelection(1, 0)
                 Keys.onUpPressed: root.moveSelection(0, -1)
                 Keys.onDownPressed: root.moveSelection(0, 1)
-                Keys.onReturnPressed: root.selectWorkspace(root.workspaces[root.selectedIndex])
-                Keys.onEnterPressed: root.selectWorkspace(root.workspaces[root.selectedIndex])
+                Keys.onReturnPressed: root.activateTile(root.tiles[root.selectedIndex])
+                Keys.onEnterPressed: root.activateTile(root.tiles[root.selectedIndex])
 
                 delegate: Item {
                     id: boardRow
@@ -347,8 +364,9 @@ FocusScope {
                                 width: root.cellWidth - 12
                                 height: root.cellHeight - 12
                                 workspace: modelData
+                                addWorkspace: modelData === null
                                 windows: root.windowsFor(workspace)
-                                highlighted: root.selectedWorkspace === workspace
+                                highlighted: (!!workspace && root.selectedWorkspace === workspace)
                                     || (workspaceIndex === root.selectedIndex && board.activeFocus)
                                 enabled: root.progress >= 0.995
                                 captureLimit: root.captureLimit
@@ -356,7 +374,7 @@ FocusScope {
                                     && root.progress > 0.34
                                     && boardRow.y + card.height > board.contentY
                                     && boardRow.y < board.contentY + board.height
-                                onClicked: root.selectWorkspace(workspace)
+                                onClicked: root.activateTile(workspace)
                                 onWindowMenuRequested: root.openWindowPreview(card)
                             }
                         }
@@ -364,14 +382,6 @@ FocusScope {
                 }
             }
 
-            PanelLabel {
-                anchors.centerIn: parent
-                visible: board.count === 0
-                opacity: root.contentFade
-                text: "No workspaces available"
-                muted: true
-                font.pixelSize: 16
-            }
         }
 
         Item {

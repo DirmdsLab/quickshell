@@ -32,13 +32,19 @@ PanelWindow {
     property bool hoverOpened: false
     property bool grabReady: false
     property bool workspaceHoverArmed: true
-    readonly property bool hasActiveInteraction: !!menu || !!pendingBottomMenu
-    readonly property bool launcherAuthorizing: menu === "launcher" && launcher.bootNextAuthorizing
+    property bool allOverlaysOpen: false
+    readonly property int rightPanelGap: 10
+    readonly property var groupedMenus: ["dashboard", "navbar", "quicksettings", "edgelevels", "launcher"]
+    readonly property bool hasActiveInteraction: !!menu || !!pendingBottomMenu || allOverlaysOpen
+    readonly property bool launcherAuthorizing: (menu === "launcher" || (allOverlaysOpen && launcher.open))
+        && launcher.bootNextAuthorizing
     readonly property bool dmenuRequested: menu === "dmenu" || pendingBottomMenu === "dmenu"
     readonly property bool edgesEnabled: !Preferences.overlaysPaused && Preferences.edgeHover && !settingsOpen
-        && !workspaces.visible && !launcherAuthorizing
-    readonly property bool wantsGrab: !Preferences.overlaysPaused && !!menu && !hoverOpened && !launcherAuthorizing
-    readonly property bool modalLauncher: menu === "launcher" && launcher.modalInteraction
+        && !workspaces.visible && !launcherAuthorizing && !allOverlaysOpen
+    readonly property bool wantsGrab: !Preferences.overlaysPaused && (!!menu || allOverlaysOpen)
+        && !hoverOpened && !launcherAuthorizing
+    readonly property bool modalLauncher: (menu === "launcher" || (allOverlaysOpen && launcher.open))
+        && launcher.modalInteraction
     readonly property int dashboardInset: dashboard.visible ? Math.ceil(dashboard.height + 4) : 0
     readonly property bool overMenu: {
         switch (menu) {
@@ -61,7 +67,7 @@ PanelWindow {
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.namespace: "uwu-overlay"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: Preferences.overlaysPaused || !menu || launcherAuthorizing ? WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: Preferences.overlaysPaused || (!menu && !allOverlaysOpen) || launcherAuthorizing ? WlrKeyboardFocus.None
         : (!hoverOpened || menu === "launcher" || menu === "clipboard" || menu === "workspaces") ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
     color: "transparent"
     // Keep the layer's screen geometry stable for shortcut openings.
@@ -126,6 +132,17 @@ PanelWindow {
         if (Preferences.overlaysPaused || launcherAuthorizing)
             return
 
+        if (allOverlaysOpen) {
+            if (viaHover)
+                return
+            if (groupedMenus.includes(name)) {
+                itemFor(name).show()
+                focusMenu(name)
+                return
+            }
+            dismissPanels()
+        }
+
         const bottomMenu = isBottomMenu(name)
         const switchingBottomMenus = bottomMenu && isBottomMenu(menu)
         const interruptingDmenu = name !== "dmenu" && dmenuRequested
@@ -174,6 +191,10 @@ PanelWindow {
     }
 
     function closeMenu(name) {
+        if (allOverlaysOpen && groupedMenus.includes(name)) {
+            itemFor(name).hide()
+            return
+        }
         if (pendingBottomMenu === name) {
             clearBottomRequest()
             if (name === "dmenu")
@@ -184,10 +205,33 @@ PanelWindow {
     }
 
     function dismissPanels() {
+        if (allOverlaysOpen) {
+            for (const name of groupedMenus)
+                itemFor(name).hide()
+            endOverlayGroup()
+        }
         if (pendingBottomMenu)
             closeMenu(pendingBottomMenu)
         if (menu)
             closeMenu(menu)
+    }
+
+    function showAllOverlays() {
+        if (Preferences.overlaysPaused || launcherAuthorizing || allOverlaysOpen)
+            return
+        dismissPanels()
+        closeDelay.stop()
+        grabReady = false
+        hoverOpened = false
+        allOverlaysOpen = true
+        activated("all")
+        for (const name of groupedMenus)
+            itemFor(name).show()
+    }
+
+    function endOverlayGroup() {
+        allOverlaysOpen = false
+        grabReady = false
     }
 
     function switchWorkspace(name) {
@@ -202,14 +246,15 @@ PanelWindow {
     }
 
     function toggleMenu(name) {
-        if (menu === name || pendingBottomMenu === name)
+        if (menu === name || pendingBottomMenu === name
+            || (allOverlaysOpen && groupedMenus.includes(name) && itemFor(name).open))
             closeMenu(name)
         else
             openMenu(name, false)
     }
 
     function focusMenu(name) {
-        if (menu !== name)
+        if (menu !== name && !(allOverlaysOpen && groupedMenus.includes(name) && itemFor(name).open))
             return
         if (name === "launcher" || name === "clipboard")
             itemFor(name).focusSearch()
@@ -218,6 +263,9 @@ PanelWindow {
     }
 
     function menuClosed(name) {
+        if (allOverlaysOpen && groupedMenus.includes(name)
+            && !groupedMenus.some(entry => itemFor(entry).open))
+            endOverlayGroup()
         if (menu !== name)
             return
         menu = ""
@@ -280,9 +328,20 @@ PanelWindow {
         active: !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") && root.wantsGrab && root.grabReady
 
         onCleared: {
-            if (root.wantsGrab && root.grabReady)
-                root.closeMenu(root.menu)
+            if (root.wantsGrab && root.grabReady) {
+                if (root.allOverlaysOpen)
+                    root.dismissPanels()
+                else
+                    root.closeMenu(root.menu)
+            }
         }
+    }
+
+    Shortcut {
+        sequence: "Escape"
+        context: Qt.WindowShortcut
+        enabled: root.allOverlaysOpen && !launcher.open
+        onActivated: root.dismissPanels()
     }
 
     mask: Region {
@@ -445,6 +504,8 @@ PanelWindow {
 
     QuickSettings {
         id: quicksettings
+        escapeEnabled: !root.allOverlaysOpen
+        height: Math.min(implicitHeight, Math.max(1, root.height - edgeLevels.height - root.rightPanelGap))
         originX: quickEdge.x + quickEdge.width / 2 - quicksettings.x
         onOpenChanged: if (!open) root.menuClosed("quicksettings")
         onSettingsRequested: root.settingsRequested("")
@@ -452,6 +513,7 @@ PanelWindow {
 
     Navbar {
         id: navbar
+        escapeEnabled: !root.allOverlaysOpen
         originX: navbarEdge.x + navbarEdge.width / 2 - navbar.x
         onOpenChanged: if (!open) root.menuClosed("navbar")
         onNavigate: destination => {
@@ -466,6 +528,7 @@ PanelWindow {
 
     DashboardPanel {
         id: dashboard
+        escapeEnabled: !root.allOverlaysOpen
         notificationCenter: root.notificationCenter
         onOpenChanged: if (!open) root.menuClosed("dashboard")
         onLyricsRequested: (selectedSource, currentSource) => {
@@ -476,6 +539,10 @@ PanelWindow {
 
     EdgeLevels {
         id: edgeLevels
+        escapeEnabled: !root.allOverlaysOpen
+        // Reserve the same space for Quick Settings whether it is open or closed.
+        anchors.verticalCenterOffset: Math.min(0, Math.floor(quicksettings.y - root.rightPanelGap)
+            - Math.ceil((root.height + height) / 2))
         onOpenChanged: if (!open) root.menuClosed("edgelevels")
     }
 
@@ -554,7 +621,7 @@ PanelWindow {
     EdgeTrigger {
         id: levelsEdge
         anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
+        anchors.verticalCenter: edgeLevels.verticalCenter
         width: 4
         height: Math.min(172, parent.height / 3)
         available: root.edgesEnabled
