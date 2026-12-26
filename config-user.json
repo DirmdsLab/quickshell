@@ -25,5 +25,26 @@
   "lyricsVisualizer": true,
   "lyricsVisualizerHeight": 92,
   "lyricsOverlayEnabled": false,
-  "performanceGpu": ""
+  "performanceGpu": "",
+  "desktopClock": {
+    "fontFamily": "Cherry Bomb One",
+    "textColor": "#ffffff",
+    "style": "default",
+    "background": false,
+    "enabled": true,
+    "extraText": "UwU",
+    "showExtraText": false,
+    "extraTextAlignment": "right",
+    "enterAnimation": "slide",
+    "exitAnimation": "slide",
+    "enterDirection": "left",
+    "exitDirection": "left",
+    "layouts": {
+      "DP-1": {
+        "right": 18,
+        "top": 908,
+        "scale": 1.3464192708333333
+      }
+    }
+  }
 }

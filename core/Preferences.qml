@@ -47,6 +47,15 @@ Item {
     property int lyricsTextSize: lyricsDefaults.lyricsTextSize
     property bool lyricsAutoFollow: lyricsDefaults.lyricsAutoFollow
     property bool lyricsVisualizer: lyricsDefaults.lyricsVisualizer
+    readonly property var desktopClockDefaults: Object.freeze({
+        fontFamily: "Cherry Bomb One", textColor: "#ffffff", style: "default", background: false,
+        enabled: true, extraText: "", showExtraText: false, extraTextAlignment: "",
+        enterAnimation: "none", exitAnimation: "none", enterDirection: "top", exitDirection: "top", layouts: {}
+    })
+    property var desktopClock: desktopClockDefaults
+    readonly property var desktopClockTextAlignments: [
+        { label: "Left", value: "left" }, { label: "Center", value: "center" }, { label: "Right", value: "right" }
+    ]
     readonly property int lyricsMinimumVisualizerHeight: 16
     readonly property int lyricsMaximumVisualizerHeight: 96
     property int lyricsVisualizerHeight: lyricsDefaults.lyricsVisualizerHeight
@@ -64,6 +73,10 @@ Item {
     function apply(key, value) {
         root[key] = value
         queueSave()
+    }
+
+    function updateDesktopClock(changes) {
+        apply("desktopClock", Object.assign({}, desktopClock, changes))
     }
 
     function queueSave() {
@@ -104,7 +117,8 @@ Item {
             lyricsTextSize: lyricsTextSize,
             lyricsAutoFollow: lyricsAutoFollow,
             lyricsVisualizer: lyricsVisualizer,
-            lyricsVisualizerHeight: lyricsVisualizerHeight
+            lyricsVisualizerHeight: lyricsVisualizerHeight,
+            desktopClock: desktopClock
         })
         const serialized = JSON.stringify(next, null, 2) + "\n"
         if (file.text() === serialized)
@@ -324,6 +338,8 @@ Item {
                 performanceGpu = saved.performanceGpu
             if (Array.isArray(saved.mutedApps))
                 mutedApps = saved.mutedApps.filter(app => typeof app === "string")
+            if (saved.desktopClock && typeof saved.desktopClock === "object" && !Array.isArray(saved.desktopClock))
+                desktopClock = Object.assign({}, desktopClockDefaults, saved.desktopClock)
             return true
         } catch (error) {
             reportConfigError("Could not read " + name + ": " + error)

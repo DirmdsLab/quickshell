@@ -9,6 +9,7 @@ import Quickshell.Hyprland
 import "core"
 import "module"
 import "module/dashboard"
+import "module/desktopwidgets"
 import "module/settings"
 import "module/notifications"
 import "ipc"
@@ -54,6 +55,10 @@ ShellRoot {
 
     LyricsWindow {
         id: lyricsWindow
+    }
+
+    DesktopWidgets {
+        onSettingsRequested: root.openSettings("desktopwidgets")
     }
 
     NotificationCenter {

@@ -17,6 +17,7 @@ FloatingWindow {
     property string page: "appearance"
     readonly property var pages: [
         { key: "appearance", title: "Appearance", glyph: "palette", tags: "theme wallpaper display brightness hover overlay pause fullscreen sleep workspace transparency tint opacity blue blur animation compiz elasticity magic lamp" },
+        { key: "desktopwidgets", title: "Desktop Widgets", glyph: "apps", tags: "clock date widget extra text enable disable" },
         { key: "network", title: "Network & internet", glyph: "wifi", tags: "wifi ethernet hotspot vpn airplane navbar speed mbps mb/s upload download" },
         { key: "bluetooth", title: "Bluetooth", glyph: "bluetooth", tags: "connected devices pair scan" },
         { key: "sound", title: "Sound", glyph: "volume", tags: "volume audio mute microphone output speakers media artwork image gif" },
@@ -193,6 +194,7 @@ FloatingWindow {
                     }
                     sourceComponent: {
                         switch (root.page) {
+                        case "desktopwidgets": return desktopWidgetsPage
                         case "network": return networkPage
                         case "bluetooth": return bluetoothPage
                         case "sound": return soundPage
@@ -213,6 +215,75 @@ FloatingWindow {
                     || (SystemState.action ? SystemState.action + "…" : "")
                 color: Preferences.saveError || SystemState.error ? Theme.error : Theme.surfaceVariantText
                 wrapMode: Text.Wrap
+            }
+        }
+    }
+
+    Component {
+        id: desktopWidgetsPage
+
+        ColumnLayout {
+            spacing: 8
+
+            SettingRow {
+                Layout.fillWidth: true
+                label: "Desktop clock"
+                detail: "Show the clock on empty workspaces."
+
+                ActionButton {
+                    text: Preferences.desktopClock.enabled ? "On" : "Off"
+                    selected: Preferences.desktopClock.enabled
+                    onClicked: Preferences.updateDesktopClock({ enabled: !Preferences.desktopClock.enabled })
+                }
+            }
+
+            SettingRow {
+                Layout.fillWidth: true
+                label: "Show extra text"
+                detail: "Show a custom line below the date."
+
+                ActionButton {
+                    text: Preferences.desktopClock.showExtraText ? "On" : "Off"
+                    selected: Preferences.desktopClock.showExtraText
+                    onClicked: Preferences.updateDesktopClock({ showExtraText: !Preferences.desktopClock.showExtraText })
+                }
+            }
+
+            SettingRow {
+                Layout.fillWidth: true
+                label: "Extra text"
+
+                EntryField {
+                    id: extraTextField
+                    Layout.preferredWidth: 190
+                    Layout.minimumWidth: 110
+                    maximumLength: 80
+                    placeholderText: "Enter text"
+                    text: Preferences.desktopClock.extraText
+                    Accessible.name: "Extra text"
+                    onAccepted: Preferences.updateDesktopClock({ extraText: text.trim() })
+                }
+
+                ActionButton {
+                    text: "Save"
+                    enabled: extraTextField.text.trim() !== Preferences.desktopClock.extraText
+                    onClicked: Preferences.updateDesktopClock({ extraText: extraTextField.text.trim() })
+                }
+            }
+
+            SettingRow {
+                Layout.fillWidth: true
+                label: "Extra text alignment"
+
+                ChoiceBox {
+                    Layout.preferredWidth: 136
+                    model: Preferences.desktopClockTextAlignments
+                    textRole: "label"
+                    valueRole: "value"
+                    currentIndex: indexOfValue(Preferences.desktopClock.extraTextAlignment)
+                    displayText: currentIndex < 0 ? "Follow style" : currentText
+                    onActivated: Preferences.updateDesktopClock({ extraTextAlignment: currentValue })
+                }
             }
         }
     }
