@@ -18,13 +18,32 @@ Scope {
             desktop.dismissContextMenu()
     }
 
+    DesktopAudioSpectrum {
+        id: spectrum
+
+        active: desktops.instances.some(desktop => desktop.audioBarsActive)
+        barCount: Preferences.desktopAudioBars.barCount
+    }
+
     Connections {
         target: Hyprland
 
         function onRawEvent(event) {
-            // Special workspace changes and workspace moves can change what a monitor shows.
-            if (event.name === "activespecial" || event.name === "moveworkspacev2")
+            if (event.name === "activespecial" || event.name === "activespecialv2") {
+                const separator = event.data.lastIndexOf(",")
+                if (separator < 0)
+                    return
+                const desktop = desktops.instances.find(entry => entry.modelData.name === event.data.slice(separator + 1))
+                if (desktop) {
+                    const fields = event.data.slice(0, separator).split(",")
+                    desktop.specialWorkspaceOpen = fields.some(value => value !== "" && value !== "0" && value !== "0x0")
+                }
+            } else if (event.name === "moveworkspacev2") {
                 Hyprland.refreshMonitors()
+            } else if (event.name === "configreloaded") {
+                for (const desktop of desktops.instances)
+                    desktop.specialWorkspaceOpen = undefined
+            }
 
             // Newer Hyprland versions can report a workspace address instead of its name.
             if (event.name === "openwindow") {
@@ -45,13 +64,16 @@ Scope {
             required property ShellScreen modelData
             readonly property HyprlandMonitor monitor: Hyprland.monitorFor(modelData)
             readonly property HyprlandWorkspace workspace: monitor?.activeWorkspace ?? null
-            readonly property string specialWorkspaceName: monitor?.lastIpcObject.specialWorkspace?.name ?? ""
-            readonly property HyprlandWorkspace specialWorkspace: specialWorkspaceName
-                ? Hyprland.workspaces.values.find(workspace => workspace.name === window.specialWorkspaceName) ?? null
-                : null
+            property var specialWorkspaceOpen: undefined
+            readonly property var specialWorkspaceInfo: monitor?.lastIpcObject.specialWorkspace
+                ?? monitor?.lastIpcObject.special_workspace
+            readonly property bool hasSpecialWorkspace: specialWorkspaceOpen
+                ?? (!!specialWorkspaceInfo?.name || !!specialWorkspaceInfo?.id)
 
             readonly property bool desktopEmpty: workspace?.toplevels.values.length === 0
-                && (!specialWorkspaceName || specialWorkspace?.toplevels.values.length === 0)
+                && !hasSpecialWorkspace
+            readonly property bool audioBarsActive: desktopEmpty && Preferences.desktopAudioBars.enabled
+                && !Preferences.overlaysPaused
             readonly property var settings: Preferences.desktopClock
             readonly property bool clockActive: Preferences.desktopWidgetsVisible && desktopEmpty
             readonly property bool clockInteractive: clockActive && !revealAnimation.running && reveal === 1
@@ -113,7 +135,7 @@ Scope {
                     zoom = 1
                     return
                 }
-                if (clockActive) {
+                if (clockActive && reveal === 0) {
                     slideX = offset.x
                     slideY = offset.y
                     zoom = hiddenZoom
@@ -145,8 +167,16 @@ Scope {
 
             onClockActiveChanged: updateVisibility()
             onWorkspaceChanged: desktopMenu.close()
-            onSpecialWorkspaceNameChanged: desktopMenu.close()
+            onHasSpecialWorkspaceChanged: desktopMenu.close()
             Component.onCompleted: updateVisibility()
+
+            DesktopAudioBars {
+                anchors.fill: parent
+                z: -1
+                active: window.audioBarsActive
+                settings: Preferences.desktopAudioBars
+                levels: spectrum.levels
+            }
 
             MouseArea {
                 anchors.fill: parent
@@ -172,8 +202,8 @@ Scope {
 
                 component ClockAnimation: NumberAnimation {
                     target: window
-                    duration: 180
-                    easing.type: Easing.InOutQuad
+                    duration: 240
+                    easing.type: Easing.InOutCubic
                 }
 
                 ClockAnimation { id: opacityAnimation; property: "reveal" }

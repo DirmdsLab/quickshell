@@ -28,7 +28,7 @@
   "performanceGpu": "",
   "desktopClock": {
     "fontFamily": "Cherry Bomb One",
-    "textColor": "#ffffff",
+    "textColor": "#000000",
     "style": "default",
     "background": false,
     "extraText": "UwU",
@@ -46,5 +46,13 @@
       }
     }
   },
-  "desktopWidgetsVisible": true
+  "desktopWidgetsVisible": true,
+  "desktopAudioBars": {
+    "enabled": true,
+    "opacity": 30,
+    "maximumHeight": 70,
+    "barCount": 16,
+    "color": "#ffffff",
+    "style": "square"
+  }
 }

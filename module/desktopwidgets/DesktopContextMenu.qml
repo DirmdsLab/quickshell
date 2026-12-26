@@ -14,6 +14,7 @@ PanelWindow {
     signal allOverlaysRequested()
 
     property bool open: false
+    property bool audioSettingsOpen: false
     property point cursorPosition: Qt.point(0, 0)
 
     anchors { top: true; right: true; bottom: true; left: true }
@@ -40,6 +41,8 @@ PanelWindow {
 
     function showAt(point) {
         cursorPosition = point
+        audioSettingsOpen = false
+        menuScroll.contentY = 0
         grabDelay.restart()
         open = true
     }
@@ -82,8 +85,8 @@ PanelWindow {
 
         x: Math.max(0, Math.min(root.cursorPosition.x, root.width - width))
         y: Math.max(0, Math.min(root.cursorPosition.y, root.height - height))
-        width: Math.max(1, Math.min(224, root.width))
-        height: Math.max(1, Math.min(actions.implicitHeight + 2 * inset, root.height))
+        width: Math.max(1, Math.min(root.audioSettingsOpen ? 356 : 224, root.width))
+        height: Math.max(1, Math.min(menuScroll.contentHeight + 2 * inset, root.height))
         radius: 16
         color: Theme.surfaceContainer
         border.width: 1
@@ -97,9 +100,12 @@ PanelWindow {
         }
 
         Flickable {
+            id: menuScroll
+
             anchors.fill: parent
             anchors.margins: menuCard.inset
-            contentHeight: actions.implicitHeight
+            contentWidth: width
+            contentHeight: root.audioSettingsOpen ? audioSettingsPage.implicitHeight : actions.implicitHeight
             boundsBehavior: Flickable.StopAtBounds
             interactive: contentHeight > height
             clip: true
@@ -108,12 +114,29 @@ PanelWindow {
                 id: actions
                 width: menuCard.width - 2 * menuCard.inset
                 spacing: 2
+                visible: !root.audioSettingsOpen
 
                 ContextAction {
                     text: Preferences.desktopWidgetsVisible ? "Hide Widgets" : "Show Widgets"
                     onClicked: {
                         root.close()
                         Preferences.apply("desktopWidgetsVisible", !Preferences.desktopWidgetsVisible)
+                    }
+                }
+
+                ContextAction {
+                    text: Preferences.desktopAudioBars.enabled ? "Hide Audio Bars" : "Show Audio Bars"
+                    onClicked: {
+                        root.close()
+                        Preferences.updateDesktopAudioBars({ enabled: !Preferences.desktopAudioBars.enabled })
+                    }
+                }
+
+                ContextAction {
+                    text: "Audio Bar Settings"
+                    onClicked: {
+                        root.audioSettingsOpen = true
+                        menuScroll.contentY = 0
                     }
                 }
 
@@ -142,6 +165,25 @@ PanelWindow {
                         root.close()
                         root.allOverlaysRequested()
                     }
+                }
+            }
+
+            Column {
+                id: audioSettingsPage
+
+                width: menuCard.width - 2 * menuCard.inset
+                visible: root.audioSettingsOpen
+
+                ContextAction {
+                    text: "Back"
+                    onClicked: {
+                        root.audioSettingsOpen = false
+                        menuScroll.contentY = 0
+                    }
+                }
+
+                DesktopAudioSettings {
+                    width: audioSettingsPage.width
                 }
             }
         }

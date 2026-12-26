@@ -77,6 +77,13 @@ ShellRoot {
         function hide(): void { Preferences.apply("desktopWidgetsVisible", false) }
     }
 
+    IpcHandler {
+        target: "audiobars"
+        function toggle(): void { Preferences.updateDesktopAudioBars({ enabled: !Preferences.desktopAudioBars.enabled }) }
+        function show(): void { Preferences.updateDesktopAudioBars({ enabled: true }) }
+        function hide(): void { Preferences.updateDesktopAudioBars({ enabled: false }) }
+    }
+
     NotificationCenter {
         id: notifications
         onToastRequested: root.toastScreen = root.preferredOverlay?.screen || Quickshell.screens[0] || null

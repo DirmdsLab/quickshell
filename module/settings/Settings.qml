@@ -7,6 +7,7 @@ import QtQuick.Layouts
 import Quickshell
 import "../../core"
 import "../../ui"
+import "../desktopwidgets" as DesktopWidgetsModule
 
 FloatingWindow {
     id: root
@@ -17,7 +18,7 @@ FloatingWindow {
     property string page: "appearance"
     readonly property var pages: [
         { key: "appearance", title: "Appearance", glyph: "palette", tags: "theme wallpaper display brightness hover overlay pause fullscreen sleep workspace transparency tint opacity blue blur animation compiz elasticity magic lamp" },
-        { key: "desktopwidgets", title: "Desktop Widgets", glyph: "apps", tags: "clock date widget extra text enable disable" },
+        { key: "desktopwidgets", title: "Desktop Widgets", glyph: "apps", tags: "clock date widget extra text audio bars cava spectrum enable disable" },
         { key: "network", title: "Network & internet", glyph: "wifi", tags: "wifi ethernet hotspot vpn airplane navbar speed mbps mb/s upload download" },
         { key: "bluetooth", title: "Bluetooth", glyph: "bluetooth", tags: "connected devices pair scan" },
         { key: "sound", title: "Sound", glyph: "volume", tags: "volume audio mute microphone output speakers media artwork image gif" },
@@ -284,6 +285,10 @@ FloatingWindow {
                     displayText: currentIndex < 0 ? "Follow style" : currentText
                     onActivated: Preferences.updateDesktopClock({ extraTextAlignment: currentValue })
                 }
+            }
+
+            DesktopWidgetsModule.DesktopAudioSettings {
+                Layout.fillWidth: true
             }
         }
     }

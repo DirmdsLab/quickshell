@@ -54,6 +54,10 @@ Item {
     })
     property var desktopClock: desktopClockDefaults
     property bool desktopWidgetsVisible: true
+    readonly property var desktopAudioBarsDefaults: Object.freeze({
+        enabled: true, opacity: 30, maximumHeight: 70, barCount: 16, color: "#ffffff", style: "square"
+    })
+    property var desktopAudioBars: desktopAudioBarsDefaults
     readonly property var desktopClockTextAlignments: [
         { label: "Left", value: "left" }, { label: "Center", value: "center" }, { label: "Right", value: "right" }
     ]
@@ -78,6 +82,10 @@ Item {
 
     function updateDesktopClock(changes) {
         apply("desktopClock", Object.assign({}, desktopClock, changes))
+    }
+
+    function updateDesktopAudioBars(changes) {
+        apply("desktopAudioBars", Object.assign({}, desktopAudioBars, changes))
     }
 
     function queueSave() {
@@ -120,7 +128,8 @@ Item {
             lyricsVisualizer: lyricsVisualizer,
             lyricsVisualizerHeight: lyricsVisualizerHeight,
             desktopClock: desktopClock,
-            desktopWidgetsVisible: desktopWidgetsVisible
+            desktopWidgetsVisible: desktopWidgetsVisible,
+            desktopAudioBars: desktopAudioBars
         })
         const serialized = JSON.stringify(next, null, 2) + "\n"
         if (file.text() === serialized)
@@ -348,6 +357,19 @@ Item {
             }
             if (typeof saved.desktopWidgetsVisible === "boolean")
                 desktopWidgetsVisible = saved.desktopWidgetsVisible
+            if (saved.desktopAudioBars && typeof saved.desktopAudioBars === "object") {
+                const bars = saved.desktopAudioBars
+                const defaults = desktopAudioBarsDefaults
+                desktopAudioBars = {
+                    enabled: typeof bars.enabled === "boolean" ? bars.enabled : defaults.enabled,
+                    opacity: Number.isFinite(bars.opacity) ? Math.max(0, Math.min(100, Math.round(bars.opacity))) : defaults.opacity,
+                    maximumHeight: Number.isFinite(bars.maximumHeight)
+                        ? Math.max(5, Math.min(100, Math.round(bars.maximumHeight))) : defaults.maximumHeight,
+                    barCount: Number.isFinite(bars.barCount) ? Math.max(4, Math.min(64, Math.round(bars.barCount))) : defaults.barCount,
+                    color: typeof bars.color === "string" && /^#[0-9a-f]{6}$/i.test(bars.color) ? bars.color : defaults.color,
+                    style: ["square", "rounded", "pill"].includes(bars.style) ? bars.style : defaults.style
+                }
+            }
             return true
         } catch (error) {
             reportConfigError("Could not read " + name + ": " + error)
