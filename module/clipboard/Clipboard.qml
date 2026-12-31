@@ -16,7 +16,12 @@ Item {
     property var historyEntries: []
     property var imagePaths: ({})
     property var activeEntry: null
+    readonly property string activeEntryLabel: !activeEntry ? ""
+        : activeEntry.isImage ? "Image · ID " + activeEntry.id : activeEntry.preview
     property int actionIndex: 0
+    property bool pointerSelectionActive: false
+    property bool confirmingDelete: false
+    property bool deleteYesSelected: false
     property string pendingAction: ""
     property bool closeAfterAction: false
     property string actionReturnText: ""
@@ -300,6 +305,11 @@ Item {
 
     function show() {
         if (root.transitionProgress > 0) {
+            if (!root.open) {
+                root.actionIndex = 0
+                root.pointerSelectionActive = false
+                root.confirmingDelete = false
+            }
             root.open = true
             if (root.resumeSearchOnReopen)
                 searchTimer.restart()
@@ -313,6 +323,8 @@ Item {
         root.showActions = false
         root.activeEntry = null
         root.actionIndex = 0
+        root.pointerSelectionActive = false
+        root.confirmingDelete = false
         root.historyEntries = []
         root.imagePaths = ({})
         root.showMoreAvailable = false
@@ -342,6 +354,7 @@ Item {
             resumeSearchOnReopen = false
             showActions = false
             activeEntry = null
+            confirmingDelete = false
         }
     }
 
@@ -542,6 +555,11 @@ Item {
     }
 
     function moveSelection(direction) {
+        if (root.confirmingDelete) {
+            root.deleteYesSelected = direction > 0
+            return
+        }
+
         if (root.showActions) {
             const count = root.actionEntries.length
 
@@ -566,6 +584,11 @@ Item {
     }
 
     function launchSelected() {
+        if (root.confirmingDelete) {
+            root.resolveDeleteConfirmation(root.deleteYesSelected)
+            return
+        }
+
         if (root.showActions) {
             root.runSelectedAction()
             return
@@ -600,6 +623,7 @@ Item {
 
         root.activeEntry = entry
         root.actionIndex = 0
+        root.pointerSelectionActive = false
         root.actionReturnText = search.text
         root.showActions = true
         search.text = ""
@@ -622,7 +646,7 @@ Item {
     }
 
     function runEntryAction(action, entry) {
-        if (!action || !entry)
+        if (!root.open || !action || !entry || actionProcess.running)
             return
 
         if (action.action === "sel") {
@@ -632,7 +656,8 @@ Item {
         }
 
         if (action.action === "del") {
-            root.runHelper(["del", String(entry.id)], "del", false)
+            root.deleteYesSelected = false
+            root.confirmingDelete = true
             return
         }
 
@@ -641,6 +666,17 @@ Item {
             action.action,
             true
         )
+    }
+
+    function resolveDeleteConfirmation(confirmed) {
+        if (!root.open || !root.confirmingDelete)
+            return
+
+        if (confirmed && !root.runHelper(["del", String(root.activeEntry.id)], "del", false))
+            return
+
+        root.confirmingDelete = false
+        root.focusSearch()
     }
 
     function runCommand(entry) {
@@ -709,7 +745,10 @@ Item {
         enabled: root.open
 
         onActivated: {
-            if (root.showActions) {
+            if (root.confirmingDelete) {
+                root.resolveDeleteConfirmation(false)
+            } else if (root.showActions) {
+                root.pointerSelectionActive = false
                 root.showActions = false
                 root.activeEntry = null
                 root.actionIndex = 0
@@ -821,6 +860,8 @@ Item {
                     exitStatus
                 )
             } else if (completedAction === "del") {
+                root.pointerSelectionActive = false
+                root.confirmingDelete = false
                 root.showActions = false
                 root.activeEntry = null
                 root.actionIndex = 0
@@ -879,6 +920,31 @@ Item {
         leftBleed: clipboardPanelBackground.sideCurve
         rightBleed: clipboardPanelBackground.sideCurve
         bottomBleed: clipboardPanelBackground.edgeBleed
+
+        MouseArea {
+            id: pointerSelectionTrigger
+            anchors.fill: parent
+            z: 2
+            enabled: root.open && !root.confirmingDelete
+            acceptedButtons: Qt.RightButton
+            onClicked: event => {
+                root.pointerSelectionActive = true
+                if (root.showActions) {
+                    const point = actionsPanel.mapFromItem(pointerSelectionTrigger, event.x, event.y)
+                    const row = actionsPanel.childAt(point.x, point.y)
+                    if (row?.index !== undefined)
+                        root.actionIndex = row.index
+                } else {
+                    const point = appList.mapFromItem(pointerSelectionTrigger, event.x, event.y)
+                    if (!appList.contains(point))
+                        return
+                    const contentPoint = appList.mapToItem(appList.contentItem, point)
+                    const index = appList.indexAt(contentPoint.x, contentPoint.y)
+                    if (index >= 0)
+                        appList.currentIndex = index
+                }
+            }
+        }
 
         Item {
             id: clipboardPanelBackground
@@ -1000,13 +1066,15 @@ Item {
                 width: parent.width
                 height: 50
 
-                placeholderText: root.showActions
-                    ? "Choose an action..."
-                    : root.commandMode
-                        ? "Search clipboard commands..."
-                        : root.pinMode
-                            ? "Pinned clipboard entries..."
-                            : "Search clipboard history..."
+                placeholderText: {
+                    if (root.confirmingDelete)
+                        return root.activeEntryLabel
+                    if (root.showActions)
+                        return "Choose an action..."
+                    if (root.commandMode)
+                        return "Search clipboard commands..."
+                    return root.pinMode ? "Pinned clipboard entries..." : "Search clipboard history..."
+                }
 
                 color: Theme.surfaceText
                 placeholderTextColor: Theme.surfaceVariantText
@@ -1079,23 +1147,37 @@ Item {
 
                 Keys.priority: Keys.BeforeItem
 
-                Keys.onDownPressed: {
+                Keys.onDownPressed: event => {
                     root.moveSelection(1)
                     event.accepted = true
                 }
 
-                Keys.onUpPressed: {
+                Keys.onUpPressed: event => {
                     root.moveSelection(-1)
                     event.accepted = true
                 }
 
-                Keys.onReturnPressed: {
-                    root.launchSelected()
+                Keys.onLeftPressed: event => {
+                    event.accepted = root.confirmingDelete
+                    if (event.accepted)
+                        root.deleteYesSelected = false
+                }
+
+                Keys.onRightPressed: event => {
+                    event.accepted = root.confirmingDelete
+                    if (event.accepted)
+                        root.deleteYesSelected = true
+                }
+
+                Keys.onReturnPressed: event => {
+                    if (!event.isAutoRepeat)
+                        root.launchSelected()
                     event.accepted = true
                 }
 
-                Keys.onEnterPressed: {
-                    root.launchSelected()
+                Keys.onEnterPressed: event => {
+                    if (!event.isAutoRepeat)
+                        root.launchSelected()
                     event.accepted = true
                 }
             }
@@ -1174,7 +1256,7 @@ Item {
 
                         radius: 12
 
-                        color: mouseArea.containsMouse && appList.currentIndex !== index
+                        color: root.pointerSelectionActive && mouseArea.containsMouse && appList.currentIndex !== index
                             ? Theme.surfaceHigh
                             : "transparent"
 
@@ -1266,6 +1348,8 @@ Item {
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
 
+                            onEntered: if (root.pointerSelectionActive) appList.currentIndex = appDelegate.index
+
                             onClicked: {
                                 if (appDelegate.entryData.kind !== "show-more")
                                     appList.currentIndex = appDelegate.index
@@ -1349,7 +1433,7 @@ Item {
                     id: actionsPanel
 
                     anchors.fill: parent
-                    visible: root.showActions
+                    visible: root.showActions && !root.confirmingDelete
                     spacing: 6
 
                     Repeater {
@@ -1366,7 +1450,7 @@ Item {
 
                             color: root.actionIndex === index
                                 ? Theme.secondaryContainer
-                                : actionMouse.containsMouse
+                                : root.pointerSelectionActive && actionMouse.containsMouse
                                     ? Theme.surfaceLow
                                     : "transparent"
 
@@ -1430,7 +1514,7 @@ Item {
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
 
-                                onEntered: root.actionIndex = index
+                                onEntered: if (root.pointerSelectionActive) root.actionIndex = index
                                 onClicked: {
                                     root.actionIndex = index
                                     root.runEntryAction(modelData, root.activeEntry)
@@ -1444,9 +1528,7 @@ Item {
                         height: 50
 
                         text: root.activeEntry
-                            ? "Selected: " + (root.activeEntry.isImage
-                                ? "Image · ID " + root.activeEntry.id
-                                : root.activeEntry.preview)
+                        ? "Selected: " + root.activeEntryLabel
                             : "No clipboard item selected"
 
                         color: Theme.surfaceVariantText
@@ -1454,6 +1536,43 @@ Item {
 
                         elide: Text.ElideRight
                         verticalAlignment: Text.AlignVCenter
+                    }
+                }
+
+                Column {
+                    anchors.centerIn: parent
+                    width: Math.min(parent.width, 360)
+                    visible: root.confirmingDelete
+                    spacing: 16
+
+                    Text {
+                        width: parent.width
+                        text: "Delete this clipboard entry?"
+                        color: Theme.surfaceText
+                        font.pixelSize: 16
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.WordWrap
+                    }
+
+                    Row {
+                        width: parent.width
+                        spacing: 12
+
+                        ActionButton {
+                            width: (parent.width - parent.spacing) / 2
+                            text: "No"
+                            selected: !root.deleteYesSelected
+                            focusPolicy: Qt.NoFocus
+                            onClicked: root.resolveDeleteConfirmation(false)
+                        }
+
+                        ActionButton {
+                            width: (parent.width - parent.spacing) / 2
+                            text: "Yes"
+                            selected: root.deleteYesSelected
+                            focusPolicy: Qt.NoFocus
+                            onClicked: root.resolveDeleteConfirmation(true)
+                        }
                     }
                 }
 
