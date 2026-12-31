@@ -49,7 +49,7 @@
   "desktopWidgetsVisible": true,
   "desktopAudioBars": {
     "enabled": true,
-    "opacity": 3,
+    "opacity": 19,
     "maximumHeight": 100,
     "barCount": 30,
     "barGap": 8,
@@ -61,5 +61,5 @@
     "style": "rounded"
   },
   "desktopSelectionEnabled": true,
-  "desktopSelectionColor": "#16181d"
+  "desktopSelectionColor": "#ffffff"
 }

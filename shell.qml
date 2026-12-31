@@ -19,6 +19,9 @@ ShellRoot {
 
     property var activeOverlay: null
     property var toastScreen: null
+    property string draggedWindow: ""
+    property point dragPosition
+    property var dragOverlay: null
     readonly property var preferredOverlay: {
         const focused = Hyprland.focusedMonitor
         const windows = overlays.instances
@@ -29,6 +32,75 @@ ShellRoot {
 
     function overlayForScreen(screen) {
         return overlays.instances.find(window => window.screen === screen)
+    }
+
+    function overlayAt(position) {
+        return overlays.instances.find(window => {
+            const screen = window.modelData
+            return screen && position.x >= screen.x && position.x < screen.x + screen.width
+                && position.y >= screen.y && position.y < screen.y + screen.height
+        })
+    }
+
+    function openWorkspaceDrag(overlay, viaCorner) {
+        if (overlay && overlay.showWorkspaceDrag(dragPosition, viaCorner))
+            dragOverlay = overlay
+    }
+
+    function finishWorkspaceDrag(drop) {
+        if (dragOverlay)
+            dragOverlay.finishWorkspaceDrag(drop ? draggedWindow : "", dragPosition)
+        dragOverlay = null
+        draggedWindow = ""
+    }
+
+    function showWorkspaces(toggle) {
+        if (draggedWindow) {
+            openWorkspaceDrag(dragOverlay || overlayAt(dragPosition), false)
+        } else if (commandOverlay) {
+            if (toggle)
+                commandOverlay.toggleMenu("workspaces")
+            else
+                commandOverlay.openMenu("workspaces", false)
+        }
+    }
+
+    Connections {
+        target: Hyprland
+
+        function onRawEvent(event) {
+            if (event.name === "configreloaded" || (event.name === "closewindow"
+                    && event.data.toLowerCase().replace(/^0x/, "") === root.draggedWindow)) {
+                root.finishWorkspaceDrag(false)
+                return
+            }
+            if (event.name !== "custom" || !event.data.startsWith("uwu-workspace-drag,"))
+                return
+
+            const [, phase, address, x, y] = event.data.split(",")
+            const window = address?.toLowerCase().replace(/^0x/, "")
+            if (!/^[a-f0-9]+$/.test(window || "") || !x || !y
+                    || !Number.isFinite(Number(x)) || !Number.isFinite(Number(y)))
+                return
+
+            if (phase === "begin") {
+                root.finishWorkspaceDrag(false)
+                root.draggedWindow = window
+            }
+            if (window !== root.draggedWindow)
+                return
+
+            root.dragPosition = Qt.point(Number(x), Number(y))
+            if (phase === "end") {
+                root.finishWorkspaceDrag(true)
+            } else if (root.dragOverlay) {
+                root.dragOverlay.updateWorkspaceDrag(root.dragPosition)
+            } else {
+                const overlay = root.overlayAt(root.dragPosition)
+                if (overlay?.workspaceCornerContains(root.dragPosition))
+                    root.openWorkspaceDrag(overlay, true)
+            }
+        }
     }
 
     function openSettings(page) {
@@ -155,8 +227,8 @@ ShellRoot {
 
     IpcHandler {
         target: "workspaces"
-        function toggle(): void { if (root.commandOverlay) root.commandOverlay.toggleMenu("workspaces") }
-        function open(): void { if (root.commandOverlay) root.commandOverlay.openMenu("workspaces", false) }
+        function toggle(): void { root.showWorkspaces(true) }
+        function open(): void { root.showWorkspaces(false) }
         function close(): void { if (root.commandOverlay) root.commandOverlay.closeMenu("workspaces") }
         function focus(): void { if (root.commandOverlay) root.commandOverlay.focusMenu("workspaces") }
         function switchTo(name: string): void {

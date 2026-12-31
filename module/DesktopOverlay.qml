@@ -17,7 +17,7 @@ import "dashboard"
 PanelWindow {
     id: root
 
-    required property var modelData
+    required property ShellScreen modelData
     required property bool settingsOpen
     required property var notificationCenter
     property bool notificationHovered: false
@@ -42,7 +42,7 @@ PanelWindow {
     readonly property bool edgesEnabled: !Preferences.overlaysPaused && Preferences.edgeHover && !settingsOpen
         && !workspaces.visible && !launcherAuthorizing && !allOverlaysOpen
     readonly property bool wantsGrab: !Preferences.overlaysPaused && (!!menu || allOverlaysOpen)
-        && !hoverOpened && !launcherAuthorizing
+        && !hoverOpened && !launcherAuthorizing && !workspaces.dragging
     readonly property bool modalLauncher: (menu === "launcher" || (allOverlaysOpen && launcher.open))
         && launcher.modalInteraction
     readonly property int dashboardInset: dashboard.visible ? Math.ceil(dashboard.height + 4) : 0
@@ -67,7 +67,8 @@ PanelWindow {
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.namespace: "uwu-overlay"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: Preferences.overlaysPaused || (!menu && !allOverlaysOpen) || launcherAuthorizing ? WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: Preferences.overlaysPaused || (!menu && !allOverlaysOpen) || launcherAuthorizing
+        || workspaces.dragging ? WlrKeyboardFocus.None
         : (!hoverOpened || menu === "launcher" || menu === "clipboard" || menu === "workspaces") ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
     color: "transparent"
     // Keep the layer's screen geometry stable for shortcut openings.
@@ -238,6 +239,39 @@ PanelWindow {
         if (menu !== "workspaces")
             dismissPanels()
         workspaces.switchTo(name)
+    }
+
+    function workspaceCornerContains(position) {
+        const x = position.x - modelData.x
+        const y = position.y - modelData.y
+        return edgesEnabled && workspaceHoverArmed && !modalLauncher
+            && (!menu || hoverOpened || dmenuRequested)
+            && x >= workspacesEdge.x && x < workspacesEdge.x + workspacesEdge.width
+            && y >= workspacesEdge.y && y < workspacesEdge.y + workspacesEdge.height
+    }
+
+    function showWorkspaceDrag(position, viaCorner) {
+        if (!modelData || Preferences.overlaysPaused || settingsOpen || launcherAuthorizing)
+            return false
+        workspaces.dragging = true
+        updateWorkspaceDrag(position)
+        if (!workspaces.open)
+            openMenu("workspaces", viaCorner)
+        if (!workspaces.open)
+            workspaces.dragging = false
+        return workspaces.open
+    }
+
+    function updateWorkspaceDrag(position) {
+        if (modelData && workspaces.dragging)
+            workspaces.dragPosition = Qt.point(position.x - modelData.x, position.y - modelData.y)
+    }
+
+    function finishWorkspaceDrag(windowAddress, position) {
+        if (!workspaces.dragging)
+            return
+        updateWorkspaceDrag(position)
+        workspaces.finishDrag(windowAddress)
     }
 
     function showDashboardPage(page) {
@@ -498,7 +532,7 @@ PanelWindow {
     WorkspaceOverview {
         id: workspaces
         outputScreen: root.screen
-        sourceMonitor: root.screen?.name || ""
+        sourceMonitor: root.modelData?.name || ""
         onOpenChanged: if (!open) root.menuClosed("workspaces")
     }
 
@@ -574,7 +608,7 @@ PanelWindow {
         width: navbarEdge.width
         height: navbarEdge.height
         available: !Preferences.overlaysPaused && Preferences.edgeHover && !root.settingsOpen
-            && !root.launcherAuthorizing && root.workspaceHoverArmed
+            && !root.launcherAuthorizing && root.workspaceHoverArmed && !workspaces.dragging
             && (root.edgesEnabled || workspaces.open)
         onHoveredChanged: if (!hovered) root.workspaceHoverArmed = true
         onEntered: {

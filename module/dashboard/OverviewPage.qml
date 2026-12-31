@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import "../../core"
 import "../../ui"
@@ -13,6 +14,7 @@ GridLayout {
     required property bool active
     property string distro: ""
     property real uptime: -1
+    property string workspaceLabel: ""
     readonly property bool wide: width >= 430
     readonly property string clockFont: {
         const available = Array.from(Qt.fontFamilies())
@@ -37,6 +39,54 @@ GridLayout {
     }
 
     SystemClock { id: clock; enabled: root.active; precision: SystemClock.Minutes }
+
+    onActiveChanged: if (active) workspaceRefresh.restart()
+
+    Connections {
+        target: Hyprland
+        enabled: root.active
+
+        function onRawEvent(event) {
+            if (event.name === "workspace" || event.name === "workspacev2"
+                    || event.name === "activespecial" || event.name === "activespecialv2"
+                    || event.name === "focusedmon" || event.name === "focusedmonv2"
+                    || event.name === "moveworkspacev2" || event.name === "configreloaded")
+                workspaceRefresh.restart()
+        }
+    }
+
+    Timer {
+        id: workspaceRefresh
+        interval: 30
+        onTriggered: {
+            if (!root.active || !Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE"))
+                return
+            if (workspaceProbe.running)
+                restart()
+            else
+                workspaceProbe.running = true
+        }
+    }
+
+    Process {
+        id: workspaceProbe
+        command: ["hyprctl", "-j", "monitors"]
+        stdout: StdioCollector { id: monitorInfo }
+
+        onExited: (code, status) => {
+            if (code !== 0 || status !== 0)
+                return
+            try {
+                const monitor = JSON.parse(monitorInfo.text).find(entry => entry.focused)
+                const special = monitor?.specialWorkspace ?? monitor?.special_workspace
+                root.workspaceLabel = special?.name && Number(special.id) !== 0
+                    ? special.name.replace(/^special:/, "")
+                    : String(monitor?.activeWorkspace?.id ?? "")
+            } catch (error) {
+                console.warn("Dashboard workspace:", error)
+            }
+        }
+    }
 
     Timer {
         interval: 30000
@@ -94,6 +144,15 @@ GridLayout {
         PanelLabel {
             Layout.fillWidth: true
             text: root.windowManager + " · Up " + root.uptimeLabel(root.uptime)
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
+            muted: true
+        }
+
+        PanelLabel {
+            Layout.fillWidth: true
+            visible: root.workspaceLabel !== ""
+            text: "Workspace " + root.workspaceLabel
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
             muted: true

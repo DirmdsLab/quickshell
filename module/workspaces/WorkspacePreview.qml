@@ -13,6 +13,7 @@ AbstractButton {
     required property var workspace
     property bool addWorkspace: false
     property bool highlighted: false
+    property bool dropTarget: false
     property bool captureAllowed: false
     property int captureLimit: 6
 
@@ -77,9 +78,9 @@ AbstractButton {
 
     background: Rectangle {
         radius: 18
-        color: root.focusedWorkspace ? Theme.primaryContainer
+        color: root.focusedWorkspace || root.dropTarget ? Theme.primaryContainer
             : root.hovered || root.highlighted ? Theme.surfaceHighest : Theme.surfaceHigh
-        border.width: root.focusedWorkspace || root.highlighted ? 1 : 0
+        border.width: root.dropTarget ? 3 : root.focusedWorkspace || root.highlighted ? 1 : 0
         border.color: Theme.primary
 
         Behavior on color { ColorAnimation { duration: 150 } }

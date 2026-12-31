@@ -14,6 +14,8 @@ FocusScope {
 
     property bool open: false
     property bool presenting: false
+    property bool dragging: false
+    property point dragPosition
     property real progress: presenting ? 1 : 0
     property var outputScreen: null
     property var backdropScreen: null
@@ -80,7 +82,7 @@ FocusScope {
         selectedWorkspace = null
         open = true
 
-        if (progress > 0 || blurAmount <= 0 || !outputScreen || GraphicsInfo.api === GraphicsInfo.Software) {
+        if (dragging || progress > 0 || blurAmount <= 0 || !outputScreen || GraphicsInfo.api === GraphicsInfo.Software) {
             presenting = true
             return
         }
@@ -92,6 +94,7 @@ FocusScope {
 
     function hide() {
         open = false
+        dragging = false
         presenting = false
         backdropTimeout.stop()
         if (progress <= 0)
@@ -181,6 +184,19 @@ FocusScope {
             selectWorkspace(workspace)
     }
 
+    function finishDrag(windowAddress) {
+        const point = board.mapFromItem(root, dragPosition)
+        if (open && windowAddress && point.x >= 0 && point.x < board.width
+                && point.y >= 0 && point.y < board.height) {
+            const contentPoint = board.mapToItem(board.contentItem, point)
+            const row = board.itemAt(contentPoint.x, contentPoint.y)
+            const card = row?.cardAt(contentPoint)
+            if (card)
+                workspaceSwitch.moveWindowTo(windowAddress, card.workspace)
+        }
+        hide()
+    }
+
     onTilesChanged: selectedIndex = Math.max(0, Math.min(selectedIndex, tiles.length - 1))
 
     onOpenChanged: {
@@ -243,7 +259,23 @@ FocusScope {
         onTriggered: workspaceSwitch.switchTo(name, monitorName, root.sourceMonitor, windowAddress)
     }
 
+    Timer {
+        interval: 16
+        repeat: true
+        running: root.dragging && board.visible && board.contentHeight > board.height
+        onTriggered: {
+            const point = board.mapFromItem(root, root.dragPosition)
+            if (point.x < 0 || point.x >= board.width || point.y < 0 || point.y >= board.height)
+                return
+            const direction = point.y < 36 ? -1 : point.y >= board.height - 36 ? 1 : 0
+            if (direction)
+                board.contentY = Math.max(board.originY,
+                    Math.min(board.originY + board.contentHeight - board.height, board.contentY + direction * 12))
+        }
+    }
+
     Behavior on progress {
+        enabled: !root.dragging
         NumberAnimation {
             duration: root.open ? 560 : 480
             easing.type: Easing.InOutSine
@@ -303,7 +335,7 @@ FocusScope {
 
             MouseArea {
                 anchors.fill: parent
-                enabled: root.open
+                enabled: root.open && !root.dragging
                 onClicked: root.hide()
             }
 
@@ -320,7 +352,7 @@ FocusScope {
                 model: root.visible ? root.rows : []
                 keyNavigationEnabled: false
                 focus: true
-                interactive: root.open && root.progress >= 0.995 && !windowPreview.open
+                interactive: root.open && root.progress >= 0.995 && !windowPreview.open && !root.dragging
 
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
@@ -338,6 +370,14 @@ FocusScope {
                     width: board.width
                     height: modelData.divider ? 28 : root.cellHeight
 
+                    function cardAt(point) {
+                        const x = point.x - boardRow.x
+                        const y = point.y - boardRow.y
+                        const card = workspaceCards.itemAt(Math.floor(x / root.cellWidth))
+                        return card && x >= card.x && x < card.x + card.width && y >= 0 && y < card.height
+                            ? card : null
+                    }
+
                     Rectangle {
                         visible: boardRow.modelData.divider
                         anchors.left: parent.left
@@ -352,6 +392,7 @@ FocusScope {
                     Row {
                         spacing: 12
                         Repeater {
+                            id: workspaceCards
                             model: boardRow.modelData.workspaces
 
                             delegate: WorkspacePreview {
@@ -367,8 +408,14 @@ FocusScope {
                                 addWorkspace: modelData === null
                                 windows: root.windowsFor(workspace)
                                 highlighted: (!!workspace && root.selectedWorkspace === workspace)
-                                    || (workspaceIndex === root.selectedIndex && board.activeFocus)
-                                enabled: root.progress >= 0.995
+                                    || (!root.dragging && workspaceIndex === root.selectedIndex && board.activeFocus)
+                                dropTarget: root.dragging
+                                    && root.dragPosition.x >= board.x + card.x
+                                    && root.dragPosition.x < board.x + card.x + card.width
+                                    && root.dragPosition.y >= board.y && root.dragPosition.y < board.y + board.height
+                                    && root.dragPosition.y >= board.y + boardRow.y - board.contentY
+                                    && root.dragPosition.y < board.y + boardRow.y - board.contentY + card.height
+                                enabled: root.progress >= 0.995 && !root.dragging
                                 captureLimit: root.captureLimit
                                 captureAllowed: workspacePage.visible && windowPreview.progress < 0.65
                                     && root.progress > 0.34

@@ -27,8 +27,22 @@ Item {
             useSelector: !!useSelector,
             windowAddress: String(windowAddress || "").replace(/^0x/i, "").toLowerCase()
         }
-        if (!next.name)
+        if (next.name)
+            submit(next)
+    }
+
+    function moveWindowTo(windowAddress, workspace) {
+        const address = String(windowAddress).replace(/^0x/i, "").toLowerCase()
+        const name = workspace?.name || ""
+        const destination = !workspace ? "empty"
+            : workspace.address || (workspace.id > 0 ? String(workspace.id)
+                : isSpecial(name) ? name : "name:" + name)
+        if (!/^[a-f0-9]+$/.test(address) || /[\r\n\u0000]/.test(destination))
             return
+        submit({ moveWindow: true, name: destination, windowAddress: address })
+    }
+
+    function submit(next) {
         if (request) {
             queuedRequest = next
             return
@@ -38,7 +52,15 @@ Item {
 
     function start(next) {
         request = next
-        query.exec(["hyprctl", "-j", "monitors"])
+        if (next.moveWindow) {
+            const selector = "address:0x" + next.windowAddress
+            commands = [dispatch(["movetoworkspacesilent", next.name + "," + selector],
+                "hl.dsp.window.move({ window = " + JSON.stringify(selector) + ", workspace = "
+                    + JSON.stringify(next.name) + ", follow = false })")]
+            runNext()
+        } else {
+            query.exec(["hyprctl", "-j", "monitors"])
+        }
     }
 
     function finish() {
