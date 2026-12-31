@@ -91,8 +91,8 @@ ShellRoot {
                 return
 
             root.dragPosition = Qt.point(Number(x), Number(y))
-            if (phase === "end") {
-                root.finishWorkspaceDrag(true)
+            if (phase === "end" || phase === "cancel") {
+                root.finishWorkspaceDrag(phase === "end")
             } else if (root.dragOverlay) {
                 root.dragOverlay.updateWorkspaceDrag(root.dragPosition)
             } else {

@@ -54,9 +54,17 @@ Item {
         request = next
         if (next.moveWindow) {
             const selector = "address:0x" + next.windowAddress
-            commands = [dispatch(["movetoworkspacesilent", next.name + "," + selector],
-                "hl.dsp.window.move({ window = " + JSON.stringify(selector) + ", workspace = "
-                    + JSON.stringify(next.name) + ", follow = false })")]
+            if (next.name === "empty" && Hyprland.usingLua) {
+                // Let Hyprland finish creating the empty workspace before focusing it.
+                commands = [["hyprctl", "eval", "local window = hl.get_window(" + JSON.stringify(selector)
+                    + "); if not window then return end"
+                    + "; local result = hl.dispatch(hl.dsp.window.move({ window = window, workspace = 'empty', follow = false }))"
+                    + "; if result.ok then hl.dispatch(hl.dsp.focus({ window = window })) end"]]
+            } else {
+                commands = [dispatch(["movetoworkspace", next.name + "," + selector],
+                    "hl.dsp.window.move({ window = " + JSON.stringify(selector) + ", workspace = "
+                        + JSON.stringify(next.name) + ", follow = true })")]
+            }
             runNext()
         } else {
             query.exec(["hyprctl", "-j", "monitors"])

@@ -82,7 +82,7 @@ FocusScope {
         selectedWorkspace = null
         open = true
 
-        if (dragging || progress > 0 || blurAmount <= 0 || !outputScreen || GraphicsInfo.api === GraphicsInfo.Software) {
+        if (progress > 0 || blurAmount <= 0 || !outputScreen || GraphicsInfo.api === GraphicsInfo.Software) {
             presenting = true
             return
         }
@@ -186,7 +186,7 @@ FocusScope {
 
     function finishDrag(windowAddress) {
         const point = board.mapFromItem(root, dragPosition)
-        if (open && windowAddress && point.x >= 0 && point.x < board.width
+        if (open && progress >= 0.995 && windowAddress && point.x >= 0 && point.x < board.width
                 && point.y >= 0 && point.y < board.height) {
             const contentPoint = board.mapToItem(board.contentItem, point)
             const row = board.itemAt(contentPoint.x, contentPoint.y)
@@ -262,7 +262,7 @@ FocusScope {
     Timer {
         interval: 16
         repeat: true
-        running: root.dragging && board.visible && board.contentHeight > board.height
+        running: root.dragging && root.progress >= 0.995 && board.visible && board.contentHeight > board.height
         onTriggered: {
             const point = board.mapFromItem(root, root.dragPosition)
             if (point.x < 0 || point.x >= board.width || point.y < 0 || point.y >= board.height)
@@ -275,7 +275,6 @@ FocusScope {
     }
 
     Behavior on progress {
-        enabled: !root.dragging
         NumberAnimation {
             duration: root.open ? 560 : 480
             easing.type: Easing.InOutSine
@@ -409,7 +408,7 @@ FocusScope {
                                 windows: root.windowsFor(workspace)
                                 highlighted: (!!workspace && root.selectedWorkspace === workspace)
                                     || (!root.dragging && workspaceIndex === root.selectedIndex && board.activeFocus)
-                                dropTarget: root.dragging
+                                dropTarget: root.dragging && root.progress >= 0.995 && !!board && !!boardRow
                                     && root.dragPosition.x >= board.x + card.x
                                     && root.dragPosition.x < board.x + card.x + card.width
                                     && root.dragPosition.y >= board.y && root.dragPosition.y < board.y + board.height
@@ -417,7 +416,7 @@ FocusScope {
                                     && root.dragPosition.y < board.y + boardRow.y - board.contentY + card.height
                                 enabled: root.progress >= 0.995 && !root.dragging
                                 captureLimit: root.captureLimit
-                                captureAllowed: workspacePage.visible && windowPreview.progress < 0.65
+                                captureAllowed: !!board && !!boardRow && workspacePage.visible && windowPreview.progress < 0.65
                                     && root.progress > 0.34
                                     && boardRow.y + card.height > board.contentY
                                     && boardRow.y < board.contentY + board.height

@@ -18,6 +18,21 @@ return function(modifier)
         end
     end
 
+    local function stopTracking()
+        address = nil
+        if tracking then
+            tracking:set_enabled(false)
+        end
+    end
+
+    hl.on("input.keyboard.key", function(keycode, _, state)
+        -- The compositor event uses XKB keycodes (evdev Escape + 8).
+        if address and keycode == 9 and state == 1 then
+            send("cancel", { x = lastX, y = lastY })
+            stopTracking()
+        end
+    end)
+
     -- The native dispatcher requests a callback for the matching button release.
     hl.bind(modifier .. " + mouse:272", function()
         local cursor = hl.get_cursor_pos()
@@ -38,13 +53,10 @@ return function(modifier)
                 end
             end
         else
-            if tracking then
-                tracking:set_enabled(false)
-            end
             if address and cursor then
                 send("end", cursor)
             end
-            address = nil
+            stopTracking()
         end
 
         return result
