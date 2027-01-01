@@ -195,9 +195,8 @@ catalog() {
 
 focus_state() {
     local output="$1" overlay="$2" check_pause="${3:-false}" random="${4:-false}"
-    local monitor active clients workspace special socket paused=null state
+    local monitor clients workspace special socket paused=null state
     monitor=$(timeout 2 hyprctl -j monitors | jq -ce --arg output "$output" '.[] | select(.name == $output)') || return 1
-    active=$(timeout 2 hyprctl -j activewindow) || return 1
     clients=$(timeout 2 hyprctl -j clients) || return 1
     workspace=$(jq -r '.activeWorkspace.id' <<< "$monitor")
     special=$(jq -r '.specialWorkspace.name // ""' <<< "$monitor")
@@ -208,20 +207,20 @@ focus_state() {
             false) paused=false ;;
         esac
     fi
-    state=$(jq -cn --argjson monitor "$monitor" --argjson active "$active" --argjson clients "$clients" \
+    state=$(jq -cn --argjson monitor "$monitor" --argjson clients "$clients" \
         --argjson workspace "$workspace" --arg special "$special" --arg socket "$socket" \
         --argjson paused "$paused" '
         {
             socket: $socket,
             paused: $paused,
             # Workspace 21 is reserved for the Hyprlock video and Kitty layers.
+            # Layer-shell panels can clear activewindow even while tiled apps remain visible.
+            # Use workspace clients, not keyboard focus, to keep the same overlay.
             focused: (
-                $workspace != 21 and $monitor.focused and ($active.address // "") != "" and $active.mapped and ($active.visible != false)
-                and ($active.hidden | not)
-                and (($active.initialClass // $active.class // "") | ascii_downcase | test("quickshell|uwu-shell") | not)
-                and (if $special != "" then $active.workspace.name == $special else $active.workspace.id == $workspace end)
+                $workspace != 21 and $monitor.focused
                 and any($clients[];
                     .floating == false and .mapped and (.visible != false) and (.hidden | not)
+                    and ([.initialClass // "", .class // ""] | join(" ") | ascii_downcase | test("quickshell|uwu-shell") | not)
                     and (if $special != "" then .workspace.name == $special else .workspace.id == $workspace end)
                 )
             ),

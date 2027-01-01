@@ -145,7 +145,7 @@ ShellRoot {
     DesktopWidgets {
         id: desktopWidgets
         wallpaperPreview: wallpapers.activePreview
-        wallpaperChanging: wallpapers.busy
+        wallpaperChanging: wallpapers.busy || lockscreenTransition.item?.transitioning === true
         onSettingsRequested: root.openSettings("desktopwidgets")
         onWorkspacesRequested: screen => root.overlayForScreen(screen)?.openMenu("workspaces", false)
         onAllOverlaysRequested: screen => root.overlayForScreen(screen)?.showAllOverlays()
@@ -205,8 +205,35 @@ ShellRoot {
         value: wallpapers.activePath
     }
 
+    // Load the lock-only visual component on demand so normal shell startup
+    // does not depend on it. The workspace wallpaper controller is untouched.
+    Loader {
+        id: lockscreenTransition
+        active: false
+        asynchronous: false
+        source: "module/wallpaper/LockscreenTransition.qml"
+    }
+
     IpcHandler {
         target: "wallpaper"
+        function lockTransitionBegin(token: string): bool {
+            if (!token || wallpapers.busy || Preferences.wallpaperTransitionMode === "off")
+                return false
+            lockscreenTransition.active = true
+            if (!lockscreenTransition.item)
+                return false
+            desktopWidgets.dismissContextMenus()
+            return lockscreenTransition.item.begin(token, wallpapers.transitionImage, wallpapers.accent)
+        }
+        function lockTransitionState(token: string): string {
+            return lockscreenTransition.item ? lockscreenTransition.item.stateFor(token) : "idle"
+        }
+        function lockTransitionReveal(token: string): bool {
+            return lockscreenTransition.item?.reveal(token) === true
+        }
+        function lockTransitionAbort(token: string): bool {
+            return lockscreenTransition.item?.abort(token) === true
+        }
         function toggle(): void { root.commandOverlay?.toggleMenu("wallpaper") }
         function open(): void { root.commandOverlay?.openMenu("wallpaper", false) }
         function close(): void { root.commandOverlay?.closeMenu("wallpaper") }

@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Effects
 import QtQuick.Controls.Basic
 import Quickshell.Io
 import "../../core"
@@ -337,7 +338,7 @@ PanelCard {
             Repeater {
                 model: root.entries.length ? 5 : 0
 
-                delegate: Rectangle {
+                delegate: Item {
                     id: card
 
                     required property int index
@@ -355,8 +356,8 @@ PanelCard {
                     height: root.thumbnailHeight
                     x: (slot + 1) * root.cardStride + root.carouselOffset
                     visible: root.entries.length > 1 || slot === 0
-                    radius: 10
-                    color: Theme.surfaceHigh
+                    readonly property real radius: Math.min(18, width / 2, height / 2)
+                    readonly property int frameWidth: selected ? 3 : 1
 
                     function requestThumbnail() {
                         if (!visible || !thumbnailKey || thumbnailKey in root.thumbnailCache || thumbnailJob.running)
@@ -380,30 +381,66 @@ PanelCard {
                         }
                     }
 
-                    Image {
-                        id: preview
-                        anchors.fill: parent
-                        asynchronous: true
-                        fillMode: Image.PreserveAspectCrop
-                        sourceSize.width: 480
-                        source: card.entry?.kind === "image" ? root.fileUrl(card.previewPath)
-                            : card.thumbnailPath ? root.fileUrl(card.thumbnailPath) : ""
-                        visible: status === Image.Ready
-                    }
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: card.entry?.kind === "playlist" ? "Playlist"
-                            : card.entry?.kind === "video" ? "Video" : "Image"
-                        color: Theme.surfaceVariantText
-                        visible: !preview.visible
-                    }
-
                     Rectangle {
+                        id: thumbnailMask
                         anchors.fill: parent
-                        color: "transparent"
-                        border.width: card.selected ? 3 : 1
-                        border.color: card.selected ? Theme.primary : Theme.outlineVariant
+                        radius: card.radius
+                        color: "white"
+                        antialiasing: true
+                        visible: false
+                        layer.enabled: true
+                        layer.smooth: true
+                    }
+
+                    // Composite the entire thumbnail before masking its outer edge.
+                    // Masking individual surfaces creates overlapping AA fringes.
+                    Item {
+                        anchors.fill: parent
+                        clip: true
+                        layer.enabled: card.visible
+                        layer.smooth: true
+                        layer.effect: MultiEffect {
+                            autoPaddingEnabled: false
+                            maskEnabled: true
+                            maskSource: thumbnailMask
+                        }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            color: Theme.surfaceHigh
+                        }
+
+                        Image {
+                            id: preview
+                            anchors.fill: parent
+                            asynchronous: true
+                            smooth: true
+                            fillMode: Image.PreserveAspectCrop
+                            sourceSize.width: 480
+                            source: card.entry?.kind === "image" ? root.fileUrl(card.previewPath)
+                                : card.thumbnailPath ? root.fileUrl(card.thumbnailPath) : ""
+                            visible: status === Image.Ready
+                        }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: card.entry?.kind === "playlist" ? "Playlist"
+                                : card.entry?.kind === "video" ? "Video" : "Image"
+                            color: Theme.surfaceVariantText
+                            visible: !preview.visible
+                        }
+
+                        // Extend the frame outside the final silhouette. Only its
+                        // inner edge is rendered here; the mask defines the outer edge.
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.margins: -2
+                            radius: card.radius + 2
+                            color: "transparent"
+                            antialiasing: true
+                            border.width: card.frameWidth + 2
+                            border.color: card.selected ? Theme.primary : Theme.outlineVariant
+                        }
                     }
 
                     TapHandler {

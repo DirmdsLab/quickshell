@@ -44,7 +44,10 @@ PanelWindow {
     readonly property bool edgesEnabled: !Preferences.overlaysPaused && Preferences.edgeHover && !settingsOpen
         && !workspaces.visible && !launcherAuthorizing && !allOverlaysOpen
     readonly property bool wantsGrab: !Preferences.overlaysPaused && (!!menu || allOverlaysOpen)
-        && !hoverOpened && !launcherAuthorizing && !workspaces.dragging
+        && (!hoverOpened || !overMenu) && !launcherAuthorizing && !workspaces.dragging
+    // Hover panels only grab input while the existing auto-hide timer is pending.
+    // Keep the shortcut grace period, but accept outside clicks immediately on hover exit.
+    readonly property bool grabRequested: wantsGrab && (hoverOpened || grabReady)
     readonly property bool modalLauncher: (menu === "launcher" || (allOverlaysOpen && launcher.open))
         && launcher.modalInteraction
     readonly property int dashboardInset: dashboard.visible ? Math.ceil(dashboard.height + 4) : 0
@@ -356,16 +359,16 @@ PanelWindow {
 
     Timer {
         interval: 140
-        running: root.wantsGrab && !root.grabReady
+        running: root.wantsGrab && !root.hoverOpened && !root.grabReady
         onTriggered: root.grabReady = true
     }
 
     HyprlandFocusGrab {
         windows: [root]
-        active: !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") && root.wantsGrab && root.grabReady
+        active: !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") && root.grabRequested
 
         onCleared: {
-            if (root.wantsGrab && root.grabReady) {
+            if (root.grabRequested) {
                 if (root.allOverlaysOpen)
                     root.dismissPanels()
                 else

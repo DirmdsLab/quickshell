@@ -37,7 +37,8 @@ Scope {
     readonly property string overlayPath: focusState.overlayPath || ""
     property string overlayTexturePath: ""
     readonly property bool liveWallpaperActive: activeKind === "video" || activeKind === "playlist"
-    readonly property bool wantsOverlay: Preferences.wallpaperFocusOverlayEnabled && !shellInteracting
+    // Shell panels can take keyboard focus without changing the workspace behind them.
+    readonly property bool wantsOverlay: Preferences.wallpaperFocusOverlayEnabled
         && focusState.focused === true && focusState.overlayAvailable === true
         && liveWallpaperActive
     readonly property bool overlayVisible: focusOverlays.instances.some(window => window.replacesWallpaper)
