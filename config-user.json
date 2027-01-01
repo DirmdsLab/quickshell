@@ -1,5 +1,6 @@
 {
   "mode": "dark",
+  "wallpaperThemeEnabled": true,
   "edgeHover": true,
   "compizEnabled": true,
   "compizElasticity": 10,
@@ -40,8 +41,8 @@
     "exitDirection": "top",
     "layouts": {
       "DP-1": {
-        "right": 1580,
-        "top": 48,
+        "right": 24,
+        "top": 953,
         "scale": 1.2261718750000001
       }
     }
@@ -61,5 +62,66 @@
     "style": "rounded"
   },
   "desktopSelectionEnabled": true,
-  "desktopSelectionColor": "#ffffff"
+  "desktopSelectionColor": "#ffffff",
+  "wallpaperFocusOverlayEnabled": true,
+  "wallpaperFocusOverlayPath": "/home/tutturuu/Pictures/Wallpapers/686efdbc4d773bf0bb0080c8f5478781_upscale (Edited).png",
+  "wallpaperStartupPath": "/home/tutturuu/Videos/Wallpapers/sabertrain.mp4",
+  "wallpaperColorEnabled": true,
+  "wallpaperSaturation": {
+    "/home/tutturuu/Videos/Wallpapers/pantai3one_not.mp4": 3,
+    "/home/tutturuu/Videos/Wallpapers/pexil.mp4": 100,
+    "/home/tutturuu/Videos/Wallpapers/sabertrain.mp4": 20,
+    "/home/tutturuu/Videos/Wallpapers/ayane (summer).mp4": 21
+  },
+  "wallpaperModifiedFirst": true,
+  "wallpaperFocusOverlayRandom": false,
+  "wallpaperFallbackPath": "/home/tutturuu/Pictures/Wallpapers/nino.png",
+  "wallpaperGlobalSaturation": 70,
+  "wallpaperClockSpecific": true,
+  "wallpaperClockProfiles": {
+    "/home/tutturuu/Videos/Wallpapers/Akane (2).mp4": {
+      "fontFamily": "Cherry Bomb One",
+      "textColor": "#ffffff",
+      "style": "default",
+      "background": false,
+      "extraText": "UwU",
+      "showExtraText": false,
+      "extraTextAlignment": "right",
+      "enterAnimation": "slide",
+      "exitAnimation": "slide",
+      "enterDirection": "top",
+      "exitDirection": "top",
+      "layouts": {
+        "DP-1": {
+          "right": 1607,
+          "top": 34,
+          "scale": 1.2261718750000001
+        }
+      },
+      "enabled": true
+    },
+    "/home/tutturuu/Videos/Wallpapers/ayane (summer).mp4": {
+      "fontFamily": "Cherry Bomb One",
+      "textColor": "#ffffff",
+      "style": "default",
+      "background": false,
+      "extraText": "UwU",
+      "showExtraText": false,
+      "extraTextAlignment": "right",
+      "enterAnimation": "slide",
+      "exitAnimation": "slide",
+      "enterDirection": "top",
+      "exitDirection": "top",
+      "layouts": {
+        "DP-1": {
+          "right": 60,
+          "top": 898,
+          "scale": 1.2261718750000001
+        }
+      },
+      "enabled": true
+    }
+  },
+  "wallpaperTransitionMode": "overlay",
+  "wallpaperTransitionImage": ""
 }

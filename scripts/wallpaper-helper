@@ -1,0 +1,470 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+image_dir="$HOME/Pictures/Wallpapers"
+video_dir="$HOME/Videos/Wallpapers"
+playlist_dir="$HOME/Playlists"
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/uwu-shell"
+cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/uwu-shell/wallpapers"
+mpv_socket=/tmp/mpv-socket
+
+media_kind() {
+    case "${1,,}" in
+        *.png|*.jpg|*.jpeg|*.webp|*.jxl|*.avif|*.bmp) printf image ;;
+        *.mp4|*.mkv|*.webm|*.avi|*.mov|*.m4v) printf video ;;
+        *.m3u|*.m3u8) printf playlist ;;
+        *) return 1 ;;
+    esac
+}
+
+readable_file() {
+    [[ -f "$1" && -r "$1" ]]
+}
+
+local_file() {
+    [[ "${1%/*}" == "$2" && ! -L "$1" ]] && readable_file "$1"
+}
+
+playlist_videos() {
+    local playlist="$1" preview_only="${2:-}" entry
+    playlist=$(realpath -e -- "$playlist") || return 1
+    while IFS= read -r entry || [[ -n "$entry" ]]; do
+        entry="${entry#$'\xef\xbb\xbf'}"
+        entry="${entry%$'\r'}"
+        [[ -n "$entry" && "$entry" != \#* ]] || continue
+        if [[ "$entry" != /* ]]; then
+            entry="${playlist%/*}/$entry"
+        fi
+        if [[ "$(media_kind "$entry")" == video ]] && readable_file "$entry"; then
+            if [[ "$preview_only" == preview ]]; then
+                printf '%s' "$entry"
+                return
+            fi
+            printf '%s\n' "$entry"
+        fi
+    done < "$playlist"
+    [[ -z "$preview_only" ]]
+}
+
+mpv_property() {
+    local property="$1" socket="${2:-$mpv_socket}"
+    [[ -S "$socket" ]] || return 1
+    printf '{"command":["get_property","%s"],"request_id":1}\n' "$property" |
+        timeout 1 socat -t 0.12 - "UNIX-CONNECT:$socket" 2>/dev/null |
+        jq -er 'select(.request_id == 1 and .error == "success") | .data'
+}
+
+active_image() {
+    local line output="$1"
+    while IFS= read -r line; do
+        if [[ "$line" == "$output: "* ]]; then
+            printf '%s\n' "${line#"$output: "}"
+            return
+        fi
+    done < <(timeout 2 hyprctl hyprpaper listactive 2>/dev/null)
+    return 1
+}
+
+active_wallpaper() {
+    local output="$1" path saved="" saved_kind
+    if [[ -r "$state_dir/wallpaper.json" ]]; then
+        saved=$(<"$state_dir/wallpaper.json")
+    fi
+    saved_kind=$(jq -r '.kind // ""' <<< "$saved")
+    if [[ "$saved_kind" == playlist ]] &&
+        [[ "$mpv_socket" -ef "$(jq -r '.socket // ""' <<< "$saved")" ]] &&
+        mpv_property mpv-version >/dev/null; then
+        jq -r '.path' <<< "$saved"
+    elif path=$(mpv_property path) && [[ -n "$path" ]]; then
+        if [[ "$path" == /tmp/hypr-mpv_tmp/* ]] && readable_file "$video_dir/${path##*/}"; then
+            printf '%s\n' "$video_dir/${path##*/}"
+        else
+            printf '%s\n' "$path"
+        fi
+    elif [[ "$saved_kind" == video ]] &&
+        [[ "$mpv_socket" -ef "$(jq -r '.socket // ""' <<< "$saved")" ]] &&
+        mpv_property mpv-version >/dev/null; then
+        jq -r '.path' <<< "$saved"
+    else
+        path=$(active_image "$output" || true)
+        if [[ "$path" == "$cache_dir"/image-* ]]; then
+            if [[ "$path" -ef "$(jq -r '.path // ""' <<< "$saved")" ]]; then
+                jq -r '.path' <<< "$saved"
+            else
+                readlink -f -- "$path"
+            fi
+        else
+            printf '%s\n' "$path"
+        fi
+    fi
+}
+
+active_info() {
+    local path kind preview running=false stopped=false
+    path=$(active_wallpaper "$1")
+    kind=$(media_kind "$path" || true)
+    preview="$path"
+    if [[ "$kind" == playlist ]]; then
+        preview=$(mpv_property path || playlist_videos "$path" preview || true)
+    fi
+    if [[ "$kind" == video || "$kind" == playlist ]] || mpv_property mpv-version >/dev/null; then
+        running=true
+    elif [[ -r "$state_dir/wallpaper.json" ]] &&
+        jq -e '.kind == "video" or .kind == "playlist"' "$state_dir/wallpaper.json" >/dev/null; then
+        stopped=true
+    fi
+    jq -nc --arg path "$path" --arg kind "$kind" --arg preview "$preview" \
+        --argjson liveRunning "$running" --argjson liveStopped "$stopped" \
+        '{path: $path, kind: $kind, preview: $preview, liveRunning: $liveRunning, liveStopped: $liveStopped}'
+}
+
+wallpaper_color() {
+    local path="$1" kind pixels
+    readable_file "$path" || return 1
+    kind=$(media_kind "$path") || return 1
+    local -a seek=()
+    [[ "$kind" != video ]] || seek=(-ss 0.7)
+    pixels=$(timeout 4 ffmpeg -nostdin -loglevel error -threads 2 "${seek[@]}" -i "$path" \
+        -map 0:v:0 -frames:v 1 -vf scale=32:32 -c:v rawvideo -threads 1 \
+        -pix_fmt rgb24 -f rawvideo - 2>/dev/null | od -An -v -tu1) || return 1
+    if [[ -z "$pixels" && "$kind" == video ]]; then
+        pixels=$(timeout 4 ffmpeg -nostdin -loglevel error -threads 2 -i "$path" \
+            -map 0:v:0 -frames:v 1 -vf scale=32:32 -c:v rawvideo -threads 1 \
+            -pix_fmt rgb24 -f rawvideo - 2>/dev/null | od -An -v -tu1) || return 1
+    fi
+    awk '
+        {
+            for (i = 1; i <= NF; i++) {
+                rgb[n++ % 3] = $i
+                if (n % 3) continue
+                r = rgb[0]; g = rgb[1]; b = rgb[2]
+                hi = (r > g ? r : g); hi = (hi > b ? hi : b)
+                lo = (r < g ? r : g); lo = (lo < b ? lo : b)
+                if (hi < 24 || lo > 232) continue
+                key = int(r / 32) ":" int(g / 32) ":" int(b / 32)
+                weight = 1 + (hi - lo) / 32
+                score[key] += weight
+                red[key] += r; green[key] += g; blue[key] += b; count[key]++
+            }
+        }
+        END {
+            for (key in score)
+                if (score[key] > score[best]) best = key
+            if (!count[best]) exit 1
+            printf "#%02x%02x%02x\n", red[best] / count[best], green[best] / count[best], blue[best] / count[best]
+        }
+    ' <<< "$pixels"
+}
+
+
+catalog_entries() {
+    local directory record path kind preview regular
+    for directory in "$image_dir" "$video_dir" "$playlist_dir"; do
+        [[ -d "$directory" ]] || continue
+        while IFS= read -r -d '' record; do
+            path="${record#* }"
+            readable_file "$path" || continue
+            kind=$(media_kind "$path") || continue
+            case "$directory:$kind" in
+                "$image_dir":image|"$video_dir":video) preview="$path" ;;
+                "$playlist_dir":playlist) preview=$(playlist_videos "$path" preview) || continue ;;
+                *) continue ;;
+            esac
+            regular=false
+            local_file "$path" "$directory" && regular=true
+            printf '%s\0%s\0%s\0%s\0%s\0' "$path" "$kind" "$preview" "$regular" "${record%% *}"
+        done < <(find -L "$directory" -mindepth 1 -maxdepth 1 -type f ! -name '.*' \
+            -printf '%T@ %p\0' 2>/dev/null | sort -zf -k2)
+    done
+}
+
+catalog() {
+    local active entries
+    entries=$(catalog_entries | jq -Rs '
+        split("\u0000") as $fields |
+        [
+            range(0; ($fields | length) - 4; 5) as $i |
+            {path: $fields[$i], name: ($fields[$i] | split("/") | last),
+             kind: $fields[$i + 1], preview: $fields[$i + 2], regular: ($fields[$i + 3] == "true"),
+             modified: ($fields[$i + 4] | tonumber)}
+        ]')
+    active=$(active_info "$1")
+    jq -c --argjson active "$active" '{active: $active.path, current: $active, entries: .}' <<< "$entries"
+}
+
+focus_state() {
+    local output="$1" overlay="$2" check_pause="${3:-false}" random="${4:-false}"
+    local monitor active clients workspace special socket paused=null state
+    monitor=$(timeout 2 hyprctl -j monitors | jq -ce --arg output "$output" '.[] | select(.name == $output)') || return 1
+    active=$(timeout 2 hyprctl -j activewindow) || return 1
+    clients=$(timeout 2 hyprctl -j clients) || return 1
+    workspace=$(jq -r '.activeWorkspace.id' <<< "$monitor")
+    special=$(jq -r '.specialWorkspace.name // ""' <<< "$monitor")
+    socket=$(stat -Lc '%d:%i' -- "$mpv_socket" 2>/dev/null || true)
+    if [[ -n "$socket" && "$check_pause" == true ]]; then
+        case "$(mpv_property pause || true)" in
+            true) paused=true ;;
+            false) paused=false ;;
+        esac
+    fi
+    state=$(jq -cn --argjson monitor "$monitor" --argjson active "$active" --argjson clients "$clients" \
+        --argjson workspace "$workspace" --arg special "$special" --arg socket "$socket" \
+        --argjson paused "$paused" '
+        {
+            socket: $socket,
+            paused: $paused,
+            focused: (
+                $monitor.focused and ($active.address // "") != "" and $active.mapped and $active.visible
+                and ($active.hidden | not)
+                and (($active.initialClass // $active.class // "") | ascii_downcase | test("quickshell|uwu-shell") | not)
+                and (if $special != "" then $active.workspace.name == $special else $active.workspace.id == $workspace end)
+            ),
+            pause: ($special != "" or any($clients[]; .workspace.id == $workspace and .floating == false))
+        }') || return 1
+
+    if [[ "${overlay,,}" != *.png ]] || ! local_file "$overlay" "$image_dir"; then
+        overlay=""
+    fi
+    if [[ "$random" == true ]]; then
+        if jq -e '.focused' <<< "$state" >/dev/null; then
+            if [[ -z "$overlay" ]]; then
+                IFS= read -r -d '' overlay < <(
+                    find "$image_dir" -mindepth 1 -maxdepth 1 -type f -iname '*.png' ! -name '.*' \
+                        -readable -print0 2>/dev/null | shuf -z -n 1
+                ) || true
+            fi
+        else
+            overlay=""
+        fi
+    fi
+    jq -c --arg overlay "$overlay" '. + {overlayPath: $overlay, overlayAvailable: ($overlay != "")}' <<< "$state"
+}
+
+startup_entry() {
+    local configured="$1" path fallback=""
+    if ! local_file "$configured" "$video_dir" || [[ "$(media_kind "$configured")" != video ]]; then
+        configured=""
+    fi
+    while IFS= read -r -d '' path; do
+        if [[ "$path" != "$configured" && "$(media_kind "$path")" == video ]] && readable_file "$path"; then
+            if [[ -z "$configured" ]]; then
+                configured="$path"
+            else
+                fallback="$path"
+                break
+            fi
+        fi
+    done < <(find "$video_dir" -mindepth 1 -maxdepth 1 -type f ! -name '.*' -print0 2>/dev/null | sort -zf)
+    jq -cn --arg path "$configured" --arg fallback "$fallback" \
+        '{kind: "video", path: $path, fallback: $fallback, startup: true}'
+}
+
+thumbnail() {
+    local path="$1" key target temporary
+    readable_file "$path" || return 1
+    mkdir -p -- "$cache_dir"
+    key=$(stat -Lc '%d %i %s %y' -- "$path" | sha256sum)
+    target="$cache_dir/preview-${key%% *}.jpg"
+    if [[ ! -s "$target" ]]; then
+        temporary=$(mktemp "$cache_dir/.thumb.XXXXXXXX.jpg")
+        trap 'rm -f -- "$temporary"' EXIT
+        timeout 8 ffmpeg -nostdin -loglevel error -y -threads 2 -i "$path" -map 0:v:0 \
+            -frames:v 1 -vf 'scale=480:270:force_original_aspect_ratio=increase,crop=480:270,setsar=1,thumbnail=32' \
+            -q:v 4 -threads 1 "$temporary"
+        [[ -s "$temporary" ]] || return 1
+        mv -f -- "$temporary" "$target"
+        trap - EXIT
+    fi
+    printf '%s\n' "$target"
+}
+
+retire_live_wallpaper() {
+    local previous
+    previous=$(readlink -- "$mpv_socket" || true)
+    if mpv_property mpv-version >/dev/null; then
+        printf '{"command":["quit"]}\n' |
+            timeout 1 socat -t 0.12 - "UNIX-CONNECT:$mpv_socket" >/dev/null 2>&1 || true
+        for ((attempt = 0; attempt < 30; attempt++)); do
+            mpv_property mpv-version >/dev/null || break
+            sleep 0.05
+        done
+        if mpv_property mpv-version >/dev/null; then
+            printf 'The previous mpvpaper instance did not stop.\n' >&2
+            return 1
+        fi
+    fi
+    if [[ "$previous" == "${XDG_RUNTIME_DIR:?}"/uwu-wallpaper.*/mpv.sock ]]; then
+        rm -f -- "$mpv_socket" "$previous" "${previous%/*}/engine.log" "${previous%/*}/playlist.m3u"
+        rmdir -- "${previous%/*}" 2>/dev/null || true
+    fi
+}
+
+set_live_property() {
+    printf '{"command":["set_property","%s",%s]}\n' "$1" "$2" |
+        timeout 1 socat -t 0.12 - "UNIX-CONNECT:$mpv_socket" 2>/dev/null |
+        jq -e 'select(.error == "success")' >/dev/null
+}
+
+valid_saturation() {
+    [[ "$1" =~ ^(0|-?[1-9][0-9]?|-?100)$ ]]
+}
+
+matches_socket() {
+    [[ -z "$1" || "$(stat -Lc '%d:%i' -- "$mpv_socket" 2>/dev/null)" == "$1" ]]
+}
+
+show_image() {
+    local path="$1" output="$2" key reply attempt
+    if [[ "$path" == *,* || "$path" == *$'\n'* || "$path" == *[[:space:]] ]]; then
+        mkdir -p -- "$cache_dir"
+        key=$(printf '%s' "$path" | sha256sum)
+        local alias_path="$cache_dir/image-${key%% *}.${path##*.}"
+        ln -sfn -- "$path" "$alias_path"
+        path="$alias_path"
+    fi
+    if ! timeout 2 hyprctl hyprpaper listactive >/dev/null 2>&1; then
+        hyprpaper </dev/null >>"$state_dir/hyprpaper.log" 2>&1 9>&- &
+    fi
+    for ((attempt = 0; attempt < 25; attempt++)); do
+        reply=$(timeout 3 hyprctl hyprpaper wallpaper "$output,$path,cover" 2>&1 || true)
+        [[ "$reply" == ok || -z "$reply" ]] && break
+        [[ "$reply" == *'failed to connect'* ]] || break
+        sleep 0.1
+    done
+    for ((attempt = 0; attempt < 20; attempt++)); do
+        if [[ "$path" -ef "$(active_image "$output")" ]]; then
+            retire_live_wallpaper
+            return
+        fi
+        sleep 0.05
+    done
+    printf 'hyprpaper: %s\n' "${reply:-the new image did not become active}" >&2
+    return 1
+}
+
+show_live() (
+    local path="$1" output="$2" kind="$3" saturation="$4" directory socket pid ready= attempt resume=
+    directory=$(mktemp -d "${XDG_RUNTIME_DIR:?}/uwu-wallpaper.XXXXXXXX") || return 1
+    socket="$directory/mpv.sock"
+    trap 'if [[ -n "${pid:-}" ]]; then kill "$pid" 2>/dev/null || true; fi
+        if [[ -n "$resume" ]]; then set_live_property pause false || true; fi
+        rm -f -- "$socket" "$directory/engine.log" "$directory/playlist.m3u"
+        rmdir -- "$directory"' EXIT
+    if [[ "$kind" == playlist ]]; then
+        playlist_videos "$path" > "$directory/playlist.m3u" || return 1
+        if [[ ! -s "$directory/playlist.m3u" ]]; then
+            printf 'No playable videos in %s\n' "${path##*/}" >&2
+            return 1
+        fi
+        path="$directory/playlist.m3u"
+    fi
+
+    # Keep the previous wallpaper alive until the new player has configured video output.
+    if [[ "$(mpv_property pause || true)" == false ]]; then
+        set_live_property pause true || true
+        resume=yes
+    fi
+    local options="--no-config --hwdec=auto-copy --panscan=1 volume=40 --saturation=$saturation --quiet input-ipc-server=$socket"
+    if [[ "$kind" == playlist ]]; then
+        options+=' --loop-playlist=inf'
+    else
+        options+=' --loop-file=inf'
+    fi
+    mpvpaper -o "$options" "$output" "$path" \
+        </dev/null >"$directory/engine.log" 2>&1 9>&- &
+    pid=$!
+    for ((attempt = 0; attempt < 60; attempt++)); do
+        kill -0 "$pid" 2>/dev/null || break
+        if [[ "$(mpv_property vo-configured "$socket" || true)" == true ]]; then
+            ready=yes
+            break
+        fi
+        sleep 0.08
+    done
+    if [[ -z "$ready" ]]; then
+        printf 'mpvpaper could not display %s\n' "${path##*/}" >&2
+        tail -n 4 "$directory/engine.log" >&2
+        return 1
+    fi
+    retire_live_wallpaper || return 1
+    ln -sfnT -- "$socket" "$mpv_socket" || return 1
+    trap - EXIT
+    printf '%s\n' "$socket"
+)
+
+apply_wallpaper() {
+    local kind="$1" path="$2" output="$3" saturation="${4:-0}" socket= temp
+    if ! readable_file "$path" || [[ "$(media_kind "$path")" != "$kind" || -z "$output" ]]; then
+        printf 'Wallpaper is unavailable: %s\n' "${path##*/}" >&2
+        return 1
+    fi
+    mkdir -p -- "$state_dir"
+    exec 9>"${XDG_RUNTIME_DIR:?}/uwu-wallpaper.lock"
+    flock -w 10 9 || return 1
+
+    case "$kind" in
+        image) show_image "$path" "$output" || return 1 ;;
+        video|playlist)
+            valid_saturation "$saturation" || return 2
+            socket=$(show_live "$path" "$output" "$kind" "$saturation") || return 1
+            ;;
+    esac
+
+    temp=$(mktemp "$state_dir/.wallpaper.XXXXXXXX")
+    jq -n --arg kind "$kind" --arg path "$path" --arg socket "$socket" \
+        '{kind: $kind, path: $path, socket: $socket}' > "$temp"
+    mv -f -- "$temp" "$state_dir/wallpaper.json"
+}
+
+case "${1:-}" in
+    catalog) catalog "$2" ;;
+    active) active_info "$2" ;;
+    focus-state) focus_state "$2" "$3" "${4:-false}" "${5:-false}" ;;
+    startup-entry) startup_entry "$2" ;;
+    pause)
+        [[ "$2" == true || "$2" == false ]] || exit 2
+        matches_socket "${3:-}" && set_live_property pause "$2"
+        ;;
+    saturation)
+        valid_saturation "$2" && matches_socket "${3:-}" && set_live_property saturation "$2"
+        ;;
+    color) wallpaper_color "$2" ;;
+    thumbnail) thumbnail "$2" ;;
+    apply) apply_wallpaper "$2" "$3" "$4" ;;
+    apply-info|apply-startup|apply-fallback)
+        if [[ "$1" == apply-startup ]] && ! local_file "$3" "$video_dir"; then
+            printf 'Startup requires a video file in %s.\n' "$video_dir" >&2
+            exit 1
+        fi
+        if [[ "$1" == apply-fallback ]] && ! local_file "$3" "$image_dir"; then
+            printf 'Fallback requires an image file in %s.\n' "$image_dir" >&2
+            exit 1
+        fi
+        apply_wallpaper "$2" "$3" "$4" "${5:-0}"
+        info=$(active_info "$4")
+        preview=$(jq -r .preview <<< "$info")
+        if [[ -z "$preview" ]]; then
+            if [[ "$2" == playlist ]]; then
+                preview=$(playlist_videos "$3" preview || true)
+            else
+                preview="$3"
+            fi
+        fi
+        color=$(wallpaper_color "$preview" || true)
+        jq -nc --arg path "$3" --arg kind "$2" --arg preview "$preview" --arg color "$color" \
+            '{path: $path, kind: $kind, preview: $preview, color: $color}'
+        ;;
+    restore)
+        [[ -r "$state_dir/wallpaper.json" ]] || exit 1
+        kind=$(jq -er '.kind' "$state_dir/wallpaper.json")
+        path=$(jq -er '.path' "$state_dir/wallpaper.json")
+        for ((attempt = 0; attempt < 20; attempt++)); do
+            output=$(hyprctl -j monitors | jq -er '.[] | select(.focused) | .name' || true)
+            [[ -z "$output" ]] || break
+            sleep 0.15
+        done
+        apply_wallpaper "$kind" "$path" "$output"
+        ;;
+    *) exit 2 ;;
+esac

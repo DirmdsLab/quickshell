@@ -68,7 +68,7 @@ Item {
                 }
                 Connections {
                     target: Theme
-                    function onDarkChanged() { ring.requestPaint() }
+                    function onPrimaryChanged() { ring.requestPaint() }
                 }
 
                 onPaint: {

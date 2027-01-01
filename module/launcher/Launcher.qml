@@ -1120,7 +1120,7 @@ Item {
 
                 Connections {
                     target: Theme
-                    function onDarkChanged() { launcherBackgroundCanvas.requestPaint() }
+                    function onSurfaceContainerChanged() { launcherBackgroundCanvas.requestPaint() }
                 }
 
                 x: -launcherPanelBackground.sideCurve

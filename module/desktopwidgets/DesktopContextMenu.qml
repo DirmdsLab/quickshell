@@ -124,7 +124,7 @@ PanelWindow {
                     text: Preferences.desktopWidgetsVisible ? "Hide Widgets" : "Show Widgets"
                     onClicked: {
                         root.close()
-                        Preferences.apply("desktopWidgetsVisible", !Preferences.desktopWidgetsVisible)
+                        Preferences.setDesktopWidgetsVisible(!Preferences.desktopWidgetsVisible)
                     }
                 }
 

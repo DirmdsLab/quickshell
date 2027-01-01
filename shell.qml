@@ -12,6 +12,7 @@ import "module/dashboard"
 import "module/desktopwidgets"
 import "module/settings"
 import "module/notifications"
+import "module/wallpaper"
 import "ipc"
 
 ShellRoot {
@@ -74,7 +75,13 @@ ShellRoot {
                 root.finishWorkspaceDrag(false)
                 return
             }
-            if (event.name !== "custom" || !event.data.startsWith("uwu-workspace-drag,"))
+            if (event.name !== "custom")
+                return
+            if (event.data === "uwu-wallpaper-next" || event.data === "uwu-wallpaper-previous") {
+                wallpapers.move(event.data === "uwu-wallpaper-next" ? 1 : -1)
+                return
+            }
+            if (!event.data.startsWith("uwu-workspace-drag,"))
                 return
 
             const [, phase, address, x, y] = event.data.split(",")
@@ -144,9 +151,9 @@ ShellRoot {
 
     IpcHandler {
         target: "widgets"
-        function toggle(): void { Preferences.apply("desktopWidgetsVisible", !Preferences.desktopWidgetsVisible) }
-        function show(): void { Preferences.apply("desktopWidgetsVisible", true) }
-        function hide(): void { Preferences.apply("desktopWidgetsVisible", false) }
+        function toggle(): void { Preferences.setDesktopWidgetsVisible(!Preferences.desktopWidgetsVisible) }
+        function show(): void { Preferences.setDesktopWidgetsVisible(true) }
+        function hide(): void { Preferences.setDesktopWidgetsVisible(false) }
     }
 
     IpcHandler {
@@ -182,6 +189,36 @@ ShellRoot {
 
     ClipboardIpc {
         clipboard: root.commandOverlay?.clipboardShortcut || null
+    }
+
+    WallpaperController {
+        id: wallpapers
+        shellInteracting: settingsWindow.open || desktopWidgets.contextMenuOpen
+            || root.activeOverlay?.hasActiveInteraction === true
+    }
+
+    Binding {
+        target: Preferences
+        property: "wallpaperActivePath"
+        value: wallpapers.activePath
+    }
+
+    IpcHandler {
+        target: "wallpaper"
+        function toggle(): void { root.commandOverlay?.toggleMenu("wallpaper") }
+        function open(): void { root.commandOverlay?.openMenu("wallpaper", false) }
+        function close(): void { root.commandOverlay?.closeMenu("wallpaper") }
+        function settings(): void {
+            const overlay = root.commandOverlay
+            if (overlay) {
+                wallpapers.settingsRequested(overlay.screen.name)
+                overlay.openMenu("wallpaper", false)
+            }
+        }
+        function startup(): bool { return wallpapers.start(root.preferredOverlay?.screen?.name || "") }
+        function sync(): void { wallpapers.refreshFocus() }
+        function next(): void { wallpapers.move(1) }
+        function previous(): void { wallpapers.move(-1) }
     }
 
     DmenuIpc {
@@ -259,6 +296,7 @@ ShellRoot {
 
         DesktopOverlay {
             id: overlay
+            wallpaperController: wallpapers
             settingsOpen: settingsWindow.open
             notificationCenter: notifications
             notificationHovered: toastIsland.toastHovered && toastIsland.notificationScreen?.name === overlay.screen?.name

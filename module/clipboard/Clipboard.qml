@@ -959,7 +959,7 @@ Item {
 
                 Connections {
                     target: Theme
-                    function onDarkChanged() { clipboardBackgroundCanvas.requestPaint() }
+                    function onSurfaceContainerChanged() { clipboardBackgroundCanvas.requestPaint() }
                 }
 
                 x: -clipboardPanelBackground.sideCurve

@@ -54,7 +54,7 @@ FocusScope {
 
             Connections {
                 target: Theme
-                function onDarkChanged() { background.requestPaint() }
+                function onSurfaceContainerChanged() { background.requestPaint() }
             }
 
             Connections {

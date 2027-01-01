@@ -9,6 +9,22 @@ Item {
     visible: false
 
     property string mode: "dark"
+    property bool wallpaperThemeEnabled: true
+    property bool wallpaperFocusOverlayEnabled: false
+    property string wallpaperFocusOverlayPath: ""
+    property bool wallpaperFocusOverlayRandom: false
+    property string wallpaperStartupPath: ""
+    property string wallpaperFallbackPath: ""
+    readonly property var wallpaperTransitionModes: ["overlay", "custom", "solid", "off"]
+    property string wallpaperTransitionMode: "overlay"
+    property string wallpaperTransitionImage: ""
+    property bool wallpaperModifiedFirst: true
+    property bool wallpaperColorEnabled: false
+    property int wallpaperGlobalSaturation: 0
+    property var wallpaperSaturation: ({})
+    property string wallpaperActivePath: ""
+    property bool wallpaperClockSpecific: false
+    property var wallpaperClockProfiles: ({})
     property bool edgeHover: true
     property bool overlaysPaused: false
     property bool compizEnabled: true
@@ -52,8 +68,12 @@ Item {
         extraText: "", showExtraText: false, extraTextAlignment: "",
         enterAnimation: "none", exitAnimation: "none", enterDirection: "top", exitDirection: "top", layouts: {}
     })
-    property var desktopClock: desktopClockDefaults
-    property bool desktopWidgetsVisible: true
+    property var sharedDesktopClock: desktopClockDefaults
+    property bool sharedDesktopWidgetsVisible: true
+    readonly property string clockWallpaperKey: wallpaperClockSpecific ? wallpaperActivePath : ""
+    readonly property var clockProfile: clockWallpaperKey ? wallpaperClockProfiles[clockWallpaperKey] : null
+    readonly property var desktopClock: clockProfile ? Object.assign({}, sharedDesktopClock, clockProfile) : sharedDesktopClock
+    readonly property bool desktopWidgetsVisible: clockProfile?.enabled ?? sharedDesktopWidgetsVisible
     property bool desktopSelectionEnabled: true
     property string desktopSelectionColor: "#7aa2f7"
     readonly property var desktopAudioBarsDefaults: Object.freeze({
@@ -85,11 +105,47 @@ Item {
     }
 
     function updateDesktopClock(changes) {
-        apply("desktopClock", Object.assign({}, desktopClock, changes))
+        if (clockWallpaperKey) {
+            const profile = Object.assign({}, desktopClock, { enabled: desktopWidgetsVisible }, changes)
+            apply("wallpaperClockProfiles", Object.assign({}, wallpaperClockProfiles, { [clockWallpaperKey]: profile }))
+        } else {
+            apply("sharedDesktopClock", Object.assign({}, sharedDesktopClock, changes))
+        }
+    }
+
+    function setDesktopWidgetsVisible(visible) {
+        if (clockWallpaperKey)
+            updateDesktopClock({ enabled: visible })
+        else
+            apply("sharedDesktopWidgetsVisible", visible)
     }
 
     function updateDesktopAudioBars(changes) {
         apply("desktopAudioBars", Object.assign({}, desktopAudioBars, changes))
+    }
+
+    function saturationForWallpaper(path) {
+        const value = wallpaperSaturation[path]
+        return Number.isFinite(value) ? Math.max(-100, Math.min(100, Math.round(value))) : wallpaperGlobalSaturation
+    }
+
+    function setWallpaperSaturation(path, value) {
+        if (path && Number.isFinite(value))
+            apply("wallpaperSaturation", Object.assign({}, wallpaperSaturation, {
+                [path]: Math.max(-100, Math.min(100, Math.round(value)))
+            }))
+    }
+
+    function setWallpaperSaturationOverride(path, enabled) {
+        if (!path)
+            return
+        if (enabled) {
+            setWallpaperSaturation(path, wallpaperGlobalSaturation)
+        } else {
+            const next = Object.assign({}, wallpaperSaturation)
+            delete next[path]
+            apply("wallpaperSaturation", next)
+        }
     }
 
     function hexColorOrDefault(value, fallback) {
@@ -110,6 +166,20 @@ Item {
         savePending = false
         const next = Object.assign({}, storedConfig, {
             mode: mode,
+            wallpaperThemeEnabled: wallpaperThemeEnabled,
+            wallpaperFocusOverlayEnabled: wallpaperFocusOverlayEnabled,
+            wallpaperFocusOverlayPath: wallpaperFocusOverlayPath,
+            wallpaperFocusOverlayRandom: wallpaperFocusOverlayRandom,
+            wallpaperStartupPath: wallpaperStartupPath,
+            wallpaperFallbackPath: wallpaperFallbackPath,
+            wallpaperTransitionMode: wallpaperTransitionMode,
+            wallpaperTransitionImage: wallpaperTransitionImage,
+            wallpaperModifiedFirst: wallpaperModifiedFirst,
+            wallpaperColorEnabled: wallpaperColorEnabled,
+            wallpaperGlobalSaturation: wallpaperGlobalSaturation,
+            wallpaperSaturation: wallpaperSaturation,
+            wallpaperClockSpecific: wallpaperClockSpecific,
+            wallpaperClockProfiles: wallpaperClockProfiles,
             edgeHover: edgeHover,
             compizEnabled: compizEnabled,
             compizElasticity: compizElasticity,
@@ -135,12 +205,14 @@ Item {
             lyricsAutoFollow: lyricsAutoFollow,
             lyricsVisualizer: lyricsVisualizer,
             lyricsVisualizerHeight: lyricsVisualizerHeight,
-            desktopClock: desktopClock,
-            desktopWidgetsVisible: desktopWidgetsVisible,
+            desktopClock: sharedDesktopClock,
+            desktopWidgetsVisible: sharedDesktopWidgetsVisible,
             desktopSelectionEnabled: desktopSelectionEnabled,
             desktopSelectionColor: desktopSelectionColor,
             desktopAudioBars: desktopAudioBars
         })
+        delete next.wallpaperRecentFirst
+        delete next.wallpaperRecentPaths
         const serialized = JSON.stringify(next, null, 2) + "\n"
         if (file.text() === serialized)
             return
@@ -305,6 +377,34 @@ Item {
                 throw new Error("Expected a JSON object.")
             storedConfig = saved
             mode = saved.mode === "light" ? "light" : "dark"
+            if (typeof saved.wallpaperThemeEnabled === "boolean")
+                wallpaperThemeEnabled = saved.wallpaperThemeEnabled
+            if (typeof saved.wallpaperFocusOverlayEnabled === "boolean")
+                wallpaperFocusOverlayEnabled = saved.wallpaperFocusOverlayEnabled
+            if (typeof saved.wallpaperFocusOverlayPath === "string")
+                wallpaperFocusOverlayPath = saved.wallpaperFocusOverlayPath
+            if (typeof saved.wallpaperFocusOverlayRandom === "boolean")
+                wallpaperFocusOverlayRandom = saved.wallpaperFocusOverlayRandom
+            if (typeof saved.wallpaperStartupPath === "string")
+                wallpaperStartupPath = saved.wallpaperStartupPath
+            if (typeof saved.wallpaperFallbackPath === "string")
+                wallpaperFallbackPath = saved.wallpaperFallbackPath
+            if (wallpaperTransitionModes.includes(saved.wallpaperTransitionMode))
+                wallpaperTransitionMode = saved.wallpaperTransitionMode
+            if (typeof saved.wallpaperTransitionImage === "string")
+                wallpaperTransitionImage = saved.wallpaperTransitionImage
+            if (typeof saved.wallpaperModifiedFirst === "boolean")
+                wallpaperModifiedFirst = saved.wallpaperModifiedFirst
+            if (typeof saved.wallpaperColorEnabled === "boolean")
+                wallpaperColorEnabled = saved.wallpaperColorEnabled
+            if (Number.isFinite(saved.wallpaperGlobalSaturation))
+                wallpaperGlobalSaturation = Math.max(-100, Math.min(100, Math.round(saved.wallpaperGlobalSaturation)))
+            if (saved.wallpaperSaturation && typeof saved.wallpaperSaturation === "object" && !Array.isArray(saved.wallpaperSaturation))
+                wallpaperSaturation = saved.wallpaperSaturation
+            if (typeof saved.wallpaperClockSpecific === "boolean")
+                wallpaperClockSpecific = saved.wallpaperClockSpecific
+            if (saved.wallpaperClockProfiles && typeof saved.wallpaperClockProfiles === "object" && !Array.isArray(saved.wallpaperClockProfiles))
+                wallpaperClockProfiles = saved.wallpaperClockProfiles
             if (typeof saved.edgeHover === "boolean")
                 edgeHover = saved.edgeHover
             if (typeof saved.compizEnabled === "boolean")
@@ -361,12 +461,12 @@ Item {
                 mutedApps = saved.mutedApps.filter(app => typeof app === "string")
             if (saved.desktopClock && typeof saved.desktopClock === "object" && !Array.isArray(saved.desktopClock)) {
                 const clock = Object.assign({}, saved.desktopClock)
-                desktopWidgetsVisible = clock.enabled !== false
+                sharedDesktopWidgetsVisible = clock.enabled !== false
                 delete clock.enabled
-                desktopClock = Object.assign({}, desktopClockDefaults, clock)
+                sharedDesktopClock = Object.assign({}, desktopClockDefaults, clock)
             }
             if (typeof saved.desktopWidgetsVisible === "boolean")
-                desktopWidgetsVisible = saved.desktopWidgetsVisible
+                sharedDesktopWidgetsVisible = saved.desktopWidgetsVisible
             if (typeof saved.desktopSelectionEnabled === "boolean")
                 desktopSelectionEnabled = saved.desktopSelectionEnabled
             desktopSelectionColor = hexColorOrDefault(saved.desktopSelectionColor, desktopSelectionColor)

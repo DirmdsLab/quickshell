@@ -11,7 +11,7 @@ usage() {
     printf '       %s [-p CONFIG] --dmenu [OPTIONS]\n' "$name"
     printf '       %s [-p CONFIG] --show {dmenu|run|drun|run,drun} [OPTIONS]\n' "$name"
     printf 'Panels (default action: toggle): launcher, clipboard, quicksettings,\n'
-    printf '                                navbar, dashboard, edgelevels, settings, workspaces\n'
+    printf '                                navbar, dashboard, edgelevels, settings, workspaces, wallpaper\n'
     printf 'Controls (action required): appearance, controls, notifications\n'
 }
 
@@ -77,7 +77,7 @@ case "$target" in
             *) fail "Unknown $target action: $1" ;;
         esac
         ;;
-    launcher|clipboard|quicksettings|navbar|dashboard|edgelevels|settings|workspaces)
+    launcher|clipboard|quicksettings|navbar|dashboard|edgelevels|settings|workspaces|wallpaper)
         default_action=toggle
         ;;
     appearance|controls|notifications) ;;
@@ -91,6 +91,20 @@ action="${1:-$default_action}"
 
 if (( $# )); then
     shift
+fi
+
+if [[ "$target" == wallpaper && "$action" == startup ]]; then
+    for ((attempt = 0; attempt < 32; attempt++)); do
+        if [[ "$(timeout 2 qs "${config_args[@]}" ipc call wallpaper startup 2>/dev/null)" == true ]]; then
+            exit 0
+        fi
+        sleep 0.2
+    done
+    fail "Quickshell did not accept the startup wallpaper request."
+fi
+
+if [[ "$target" == wallpaper && "$action" == playback ]]; then
+    exec env UWU_SHELL="$script_dir/UwU-shell" "$script_dir/wallpaper-playback" "$@"
 fi
 
 exec qs "${config_args[@]}" ipc call -- "$target" "$action" "$@"

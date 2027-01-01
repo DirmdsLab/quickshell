@@ -12,6 +12,7 @@ Scope {
     signal settingsRequested()
     signal workspacesRequested(ShellScreen screen)
     signal allOverlaysRequested(ShellScreen screen)
+    readonly property bool contextMenuOpen: desktops.instances.some(desktop => desktop.contextMenuOpen)
 
     function dismissContextMenus() {
         for (const desktop of desktops.instances)
@@ -92,6 +93,7 @@ Scope {
             property real slideY: 0
             property real zoom: 1
             property bool menuOpen: false
+            readonly property bool contextMenuOpen: desktopMenu.open || menuOpen
             property point menuPosition: Qt.point(0, 0)
 
             screen: modelData
@@ -167,6 +169,14 @@ Scope {
                 }
                 previewLayout = null
                 editMode = ""
+            }
+
+            Connections {
+                target: Preferences
+                function onClockWallpaperKeyChanged() {
+                    window.finishEdit(false)
+                    window.menuOpen = false
+                }
             }
 
             onClockActiveChanged: updateVisibility()

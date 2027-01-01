@@ -234,7 +234,7 @@ FloatingWindow {
                 ActionButton {
                     text: Preferences.desktopWidgetsVisible ? "On" : "Off"
                     selected: Preferences.desktopWidgetsVisible
-                    onClicked: Preferences.apply("desktopWidgetsVisible", !Preferences.desktopWidgetsVisible)
+                    onClicked: Preferences.setDesktopWidgetsVisible(!Preferences.desktopWidgetsVisible)
                 }
             }
 

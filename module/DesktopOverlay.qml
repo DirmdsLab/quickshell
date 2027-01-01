@@ -13,6 +13,7 @@ import "quicksettings"
 import "navbar"
 import "workspaces"
 import "dashboard"
+import "wallpaper"
 
 PanelWindow {
     id: root
@@ -20,6 +21,7 @@ PanelWindow {
     required property ShellScreen modelData
     required property bool settingsOpen
     required property var notificationCenter
+    required property WallpaperController wallpaperController
     property bool notificationHovered: false
     signal activated(string panelName)
     signal settingsRequested(string page)
@@ -78,6 +80,7 @@ PanelWindow {
         switch (name) {
         case "launcher": return launcher
         case "clipboard": return clipboard
+        case "wallpaper": return wallpaperPicker
         case "dmenu": return dmenu
         case "quicksettings": return quicksettings
         case "navbar": return navbar
@@ -89,12 +92,12 @@ PanelWindow {
     }
 
     function isBottomMenu(name) {
-        return name === "launcher" || name === "clipboard" || name === "dmenu"
+        return name === "launcher" || name === "clipboard" || name === "dmenu" || name === "wallpaper"
     }
 
     function hasOtherBottomPanel(name) {
         const incoming = itemFor(name)
-        return [launcher, clipboard, dmenu].some(panel => panel !== incoming
+        return [launcher, clipboard, dmenu, wallpaperPicker].some(panel => panel !== incoming
             && (panel.open || panel.transitionProgress > 0))
     }
 
@@ -446,6 +449,12 @@ PanelWindow {
             height: dmenu.open ? Math.round(dmenu.height) : 0
         }
         Region {
+            x: Math.round(wallpaperPicker.x)
+            y: Math.round(wallpaperPicker.y)
+            width: wallpaperPicker.open ? Math.round(wallpaperPicker.width) : 0
+            height: wallpaperPicker.open ? Math.round(wallpaperPicker.height) : 0
+        }
+        Region {
             x: Math.round(quicksettings.x)
             y: Math.round(quicksettings.y)
             width: quicksettings.open ? Math.round(quicksettings.width) : 0
@@ -514,6 +523,17 @@ PanelWindow {
         HoverHandler {
             id: clipboardPointer
             acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        }
+    }
+
+    WallpaperPicker {
+        id: wallpaperPicker
+        controller: root.wallpaperController
+        outputName: root.modelData.name
+        onOpenChanged: if (!open) root.menuClosed("wallpaper")
+        onTransitionProgressChanged: {
+            if (!open && transitionProgress <= 0)
+                Qt.callLater(root.finishBottomHandoff)
         }
     }
 
