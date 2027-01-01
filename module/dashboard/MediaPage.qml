@@ -19,6 +19,17 @@ GridLayout {
     signal sourceRequested(string busName)
     signal lyricsRequested(string selectedSource, string currentSource)
     property bool lyricsView: false
+    property bool compactDashboard: false
+    property int sourcePage: 0
+    readonly property int sourcesPerPage: 4
+    readonly property int sourcePageCount: Math.max(1, Math.ceil(sources.length / sourcesPerPage))
+    onSourcePageCountChanged: sourcePage = Math.max(0, Math.min(sourcePage, sourcePageCount - 1))
+    onSourcesOpenChanged: {
+        if (sourcesOpen && compactDashboard) {
+            const selected = sources.findIndex(entry => entry.busName === sourceId)
+            sourcePage = Math.max(0, Math.floor(selected / sourcesPerPage))
+        }
+    }
     property real maximumPreviewSize: 360
     property real lyricsDuration: 0
     property bool sourcesOpen: false
@@ -263,10 +274,11 @@ GridLayout {
         Layout.minimumWidth: 0
         Layout.preferredWidth: 180
         Layout.preferredHeight: root.lyricsView ? Math.max(1, Math.min(root.width, root.maximumPreviewSize))
-            : root.wide ? 230 : 166
+            : root.wide ? (root.compactDashboard ? 260 : 230) : 166
 
         Item {
             id: disc
+            visible: !root.compactDashboard || !root.sourcesOpen
             width: Math.max(1, Math.min(parent.width, parent.height, root.lyricsView ? root.maximumPreviewSize : 184))
             height: width
             anchors.centerIn: parent
@@ -344,6 +356,61 @@ GridLayout {
                         maskSource: coverMask
                     }
                 }
+            }
+        }
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 8
+            visible: root.compactDashboard && root.sourcesOpen
+            spacing: 4
+
+            PanelLabel {
+                Layout.fillWidth: true
+                text: "Media sources"
+                horizontalAlignment: Text.AlignHCenter
+                font.weight: Font.DemiBold
+            }
+
+            Repeater {
+                model: root.compactDashboard && root.sourcesOpen
+                    ? root.sources.slice(root.sourcePage * root.sourcesPerPage,
+                        (root.sourcePage + 1) * root.sourcesPerPage) : []
+
+                ActionButton {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.minimumHeight: 32
+                    Layout.preferredHeight: 32
+                    Layout.maximumHeight: 32
+                    flat: true
+                    text: modelData.label
+                    selected: root.sourceId === modelData.busName
+                    onClicked: {
+                        root.sourceRequested(modelData.busName)
+                        root.sourcesOpen = false
+                        sourceButton.forceActiveFocus(Qt.OtherFocusReason)
+                    }
+                }
+            }
+
+            PanelLabel {
+                Layout.fillWidth: true
+                visible: root.players.length === 0
+                text: "No media sources detected."
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                muted: true
+            }
+
+            Item { Layout.fillHeight: true }
+
+            DashboardPager {
+                Layout.fillWidth: true
+                visible: root.sourcePageCount > 1
+                pageIndex: root.sourcePage
+                pageCount: root.sourcePageCount
+                onPageRequested: index => { root.sourcePage = index }
             }
         }
     }
@@ -532,7 +599,7 @@ GridLayout {
 
         ColumnLayout {
             Layout.fillWidth: true
-            visible: root.sourcesOpen
+            visible: root.sourcesOpen && !root.compactDashboard
             spacing: 3
 
             Repeater {

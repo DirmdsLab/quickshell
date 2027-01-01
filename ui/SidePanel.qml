@@ -68,6 +68,7 @@ FocusScope {
                     Connections {
                         target: Theme
                         function onSurfaceContainerChanged() { frame.requestPaint() }
+                        function onGlassProgressChanged() { frame.requestPaint() }
                     }
 
                     Connections {
@@ -99,7 +100,7 @@ FocusScope {
                         context.lineTo(join, farEdge)
                         context.quadraticCurveTo(0, farEdge, 0, height)
                         context.closePath()
-                        context.fillStyle = Theme.surfaceContainer
+                        context.fillStyle = Theme.panelPaint(context, height)
                         context.fill()
                         context.restore()
                     }

@@ -22,6 +22,10 @@ Scope {
     property string activeOutput: ""
     property bool shellInteracting: false
     property var focusState: ({})
+    property int focusGeneration: 0
+    property bool overlayDelayReady: false
+    property string overlayCandidateKey: ""
+    property double overlayCandidateSince: 0
     property var catalogEntries: []
     property int catalogRevision: 0
     property int wallpaperRevision: 0
@@ -29,6 +33,11 @@ Scope {
     property string catalogError: ""
     property var traversal: []
     property int pendingStep: 0
+    property string pendingMode: ""
+    property string shortcutModeHint: ""
+    signal shortcutModeConfirmed(string mode, string outputName)
+    property string lastImagePath: ""
+    property string lastLivePath: ""
     property double catalogLoadedAt: 0
     property string fallbackAttempt: ""
     signal settingsRequested(string outputName)
@@ -38,18 +47,22 @@ Scope {
     property string overlayTexturePath: ""
     readonly property bool liveWallpaperActive: activeKind === "video" || activeKind === "playlist"
     // Shell panels can take keyboard focus without changing the workspace behind them.
-    readonly property bool wantsOverlay: Preferences.wallpaperFocusOverlayEnabled
+    readonly property bool overlayEligible: Preferences.wallpaperFocusOverlayEnabled
         && focusState.focused === true && focusState.overlayAvailable === true
         && liveWallpaperActive
+    readonly property bool wantsOverlay: overlayEligible && overlayDelayReady
     readonly property bool overlayVisible: focusOverlays.instances.some(window => window.replacesWallpaper)
     readonly property bool holdOverlayPause: overlayVisible || focusOverlays.instances.some(window => window.progress > 0)
-    readonly property bool shouldPause: focusState.pause === true || holdOverlayPause
+    // An ordinary tiled workspace must not pause MPV before the delayed PNG
+    // actually becomes visible. Keep the lock/special-workspace exception and
+    // hold pause through the existing overlay exit animation.
+    readonly property bool shouldPause: focusState.immediatePause === true || holdOverlayPause
     readonly property int desiredSaturation: Preferences.wallpaperColorEnabled && liveWallpaperActive
         ? Preferences.saturationForWallpaper(activePath) : 0
     property bool resetSaturation: false
     readonly property string colorSource: activePreview
     readonly property string accent: colors[colorSource] || ""
-    property color irisFill: Theme.surface
+    property color irisFill: Theme.opaqueSurface
     readonly property string transitionImage: {
         switch (Preferences.wallpaperTransitionMode) {
         case "custom": return Preferences.wallpaperTransitionImage
@@ -68,14 +81,27 @@ Scope {
         ColorAnimation { duration: 140 }
     }
 
-    onAccentChanged: Theme.wallpaperAccent = accent
-    onColorSourceChanged: requestColor()
+    onAccentChanged: if (!busy) commitThemeAccent()
+    onColorSourceChanged: {
+        requestColor()
+        if (!busy) commitThemeAccent()
+    }
+    onOverlayEligibleChanged: if (!overlayEligible) resetOverlayDelay()
     onShouldPauseChanged: syncPause(false)
     onDesiredSaturationChanged: saturationUpdate.restart()
-    onBusyChanged: if (!busy) saturationUpdate.restart()
+    onBusyChanged: {
+        if (!busy) {
+            if (!pending) commitThemeAccent()
+            saturationUpdate.restart()
+            // Wait until reveal/openIris has finished processing queued requests.
+            Qt.callLater(root.finishModeShortcutHint)
+        }
+    }
     onOverlayPathChanged: if (overlayPath) overlayTexturePath = overlayPath
     onLiveWallpaperActiveChanged: if (liveWallpaperActive) fallbackAttempt = ""
     onOutputChanged: {
+        focusGeneration++
+        resetOverlayDelay()
         focusState = {}
         traversal = []
         refreshCatalog()
@@ -101,9 +127,47 @@ Scope {
         focusRefresh.restart()
     }
 
+    function resetOverlayDelay() {
+        overlayDelayTimer.stop()
+        overlayDelayReady = false
+        overlayCandidateKey = ""
+        overlayCandidateSince = 0
+    }
+
+    function updateOverlayDelay(confirmed) {
+        const key = focusState.workspaceKey || ""
+        if (!overlayEligible || !key) {
+            resetOverlayDelay()
+            return
+        }
+        // Keep an already-visible overlay stable across tiled workspaces and
+        // shell panels. Only a pending activation needs a fresh dwell period.
+        if (overlayDelayReady)
+            return
+        const now = Date.now()
+        if (overlayCandidateKey !== key) {
+            overlayCandidateKey = key
+            overlayCandidateSince = now
+        }
+        const remaining = Preferences.wallpaperFocusOverlayDelaySeconds * 1000
+            - (now - overlayCandidateSince)
+        overlayDelayTimer.stop()
+        if (remaining > 0) {
+            overlayDelayTimer.interval = Math.max(1, Math.ceil(remaining))
+            overlayDelayTimer.start()
+        } else if (confirmed) {
+            overlayDelayReady = true
+        } else {
+            // A timer alone is not proof the tiled workspace is still active.
+            // Re-probe before activating, especially during fast workspace changes.
+            focusRefresh.restart()
+        }
+    }
+
     function start(outputName) {
         if (!outputName)
             return false
+        shortcutModeHint = ""
         if (!startupQuery.running) {
             startupQuery.outputName = outputName
             startupQuery.command = [helper, "startup-entry", Preferences.wallpaperStartupPath]
@@ -113,14 +177,18 @@ Scope {
     }
 
     function pick(entry, outputName) {
+        shortcutModeHint = ""
         traversal = []
         pendingStep = 0
+        pendingMode = ""
         apply(entry, outputName)
     }
 
     function move(delta) {
         if (!delta || !output)
             return
+        shortcutModeHint = ""
+        pendingMode = ""
         if (!catalogEntries.length) {
             pendingStep += delta
             refreshCatalog()
@@ -129,6 +197,67 @@ Scope {
         moveInCatalog(delta)
         if (Date.now() - catalogLoadedAt > 15000)
             refreshCatalog()
+    }
+
+    function matchesMode(kind, mode) {
+        return mode === "image" ? kind === "image" : kind === "video" || kind === "playlist"
+    }
+
+    function modeEntry(mode) {
+        const entries = orderedEntries().filter(entry => matchesMode(entry.kind, mode))
+        const remembered = mode === "image" ? lastImagePath : lastLivePath
+        const configured = mode === "image" ? Preferences.wallpaperFallbackPath : Preferences.wallpaperStartupPath
+        return entries.find(entry => entry.path === remembered)
+            || entries.find(entry => entry.path === configured)
+            || (mode === "image" ? entries.find(entry => /\.png$/i.test(entry.path)) : entries.find(entry => entry.kind === "video"))
+            || entries[0] || null
+    }
+
+    // Use the same catalog, transaction and iris as the existing picker.
+    // Keep the most recently selected image and live wallpaper independently.
+    function finishModeShortcutHint() {
+        if (!shortcutModeHint || busy || pending || pendingMode)
+            return
+        const mode = shortcutModeHint
+        shortcutModeHint = ""
+        if (matchesMode(activeKind, mode))
+            shortcutModeConfirmed(mode, output)
+    }
+
+    function switchMode(mode, fromShortcut = false) {
+        if ((mode !== "image" && mode !== "live") || !output)
+            return
+        shortcutModeHint = fromShortcut ? mode : ""
+        pendingStep = 0
+        pendingMode = ""
+        const desired = pending?.entry || (busy ? applying?.entry : null)
+        if (matchesMode(desired?.kind || activeKind, mode)) {
+            finishModeShortcutHint()
+            return
+        }
+        const entry = modeEntry(mode)
+        if (!entry || Date.now() - catalogLoadedAt > 15000) {
+            pendingMode = mode
+            refreshCatalog()
+            return
+        }
+        switchModeInCatalog(mode)
+    }
+
+    function switchModeInCatalog(mode) {
+        const desired = pending?.entry || (busy ? applying?.entry : null)
+        if (matchesMode(desired?.kind || activeKind, mode)) {
+            finishModeShortcutHint()
+            return
+        }
+        const entry = modeEntry(mode)
+        if (!entry) {
+            shortcutModeHint = ""
+            errorMessage = mode === "image" ? "No image wallpapers found." : "No live wallpapers found."
+            return
+        }
+        traversal = []
+        apply(entry, output)
     }
 
     function moveInCatalog(delta) {
@@ -171,6 +300,14 @@ Scope {
         saturation.running = true
     }
 
+    function commitThemeAccent() {
+        // Do not momentarily switch to the fallback palette while FFmpeg is
+        // still sampling the next wallpaper. Never sample the overlay PNG.
+        if (colorSource && !(colorSource in colors))
+            return
+        Theme.wallpaperAccent = accent
+    }
+
     function requestColor() {
         if (!colorSource || colorSource in colors || palette.running)
             return
@@ -185,6 +322,10 @@ Scope {
         activePath = data.path
         activeKind = data.kind
         activePreview = data.preview
+        if (data.path && data.kind === "image")
+            lastImagePath = data.path
+        else if (data.path && matchesMode(data.kind, "live"))
+            lastLivePath = data.path
     }
 
     function applyFallback(outputName) {
@@ -232,6 +373,9 @@ Scope {
             applyPending()
         } else {
             pending = null
+            // Apply the new accent in the same frame as the 500 ms desktop
+            // reveal. No palette change while loading or closing the iris.
+            commitThemeAccent()
             if (useIris) {
                 phase = "opening"
                 openIris.start()
@@ -258,7 +402,7 @@ Scope {
         property: "irisOpening"
         from: 0
         to: 1
-        duration: 500
+        duration: Theme.wallpaperAccentAnimationMs
         easing.type: Easing.InOutCubic
         onFinished: {
             root.phase = "idle"
@@ -282,9 +426,8 @@ Scope {
                     root.updateActive(data)
                     root.irisFill = Theme.irisColor(data.color)
                 } catch (error) {
-                    root.activePath = root.applying.entry.path
-                    root.activeKind = root.applying.entry.kind
-                    root.activePreview = root.applying.entry.preview || root.applying.entry.path
+                    root.updateActive({ path: root.applying.entry.path, kind: root.applying.entry.kind,
+                        preview: root.applying.entry.preview || root.applying.entry.path })
                 }
                 focusRefresh.restart()
                 root.errorMessage = ""
@@ -340,13 +483,20 @@ Scope {
                     && (!data.current.liveRunning || data.current.kind !== "image"))
                     root.updateActive(data.current)
                 root.catalogRevision++
-                if (root.pendingStep) {
+                if (root.pendingMode) {
+                    const mode = root.pendingMode
+                    root.pendingMode = ""
+                    root.switchModeInCatalog(mode)
+                } else if (root.pendingStep) {
                     const delta = root.pendingStep
                     root.pendingStep = 0
                     root.moveInCatalog(delta)
                 }
             } catch (error) {
+                if (root.pendingMode)
+                    root.shortcutModeHint = ""
                 root.pendingStep = 0
+                root.pendingMode = ""
                 root.catalogError = "Could not read wallpaper folders."
             }
         }
@@ -383,6 +533,10 @@ Scope {
             root.focusState = Object.assign({}, root.focusState, { overlayPath: "", overlayAvailable: false })
             focusRefresh.restart()
         }
+        function onWallpaperFocusOverlayDelaySecondsChanged() {
+            if (!root.overlayDelayReady)
+                root.updateOverlayDelay(false)
+        }
         function onWallpaperFocusOverlayEnabledChanged() {
             if (Preferences.wallpaperFocusOverlayRandom)
                 root.focusState = Object.assign({}, root.focusState, { overlayPath: "", overlayAvailable: false })
@@ -397,10 +551,24 @@ Scope {
     Connections {
         target: Hyprland
         function onRawEvent(event) {
-            if (["activewindowv2", "workspacev2", "focusedmonv2", "activespecialv2",
-                 "openwindow", "closewindow", "changefloatingmode", "movewindowv2"].includes(event.name))
+            const workspaceEvent = ["workspacev2", "focusedmonv2", "activespecialv2"].includes(event.name)
+            const structureEvent = workspaceEvent || ["openwindow", "closewindow",
+                "changefloatingmode", "movewindowv2"].includes(event.name)
+            if (structureEvent) {
+                // Ignore results from probes started before workspace changes.
+                root.focusGeneration++
+                if (workspaceEvent && !root.overlayDelayReady)
+                    root.resetOverlayDelay()
+            }
+            if (structureEvent || event.name === "activewindowv2")
                 focusRefresh.restart()
         }
+    }
+
+    Timer {
+        id: overlayDelayTimer
+        repeat: false
+        onTriggered: focusRefresh.restart()
     }
 
     Timer {
@@ -415,8 +583,9 @@ Scope {
             }
             const random = Preferences.wallpaperFocusOverlayEnabled && Preferences.wallpaperFocusOverlayRandom
             const overlay = random ? root.overlayPath : Preferences.wallpaperFocusOverlayPath
+            focusProbe.generation = root.focusGeneration
             focusProbe.command = [root.helper, "focus-state", root.output, overlay,
-                String(root.holdOverlayPause), String(random)]
+                String(root.shouldPause), String(random)]
             focusProbe.running = true
         }
     }
@@ -431,14 +600,21 @@ Scope {
 
     Process {
         id: focusProbe
+        property int generation: 0
         stdout: StdioCollector { id: focusOutput }
         onExited: (code, status) => {
+            if (generation !== root.focusGeneration) {
+                focusRefresh.restart()
+                return
+            }
             try {
                 root.focusState = code === 0 && status === 0 ? JSON.parse(focusOutput.text) : {}
-                root.syncPause(root.holdOverlayPause && root.focusState.paused === false)
+                root.updateOverlayDelay(true)
+                root.syncPause(root.shouldPause && root.focusState.paused === false)
                 root.syncSaturation()
             } catch (error) {
                 root.focusState = {}
+                root.resetOverlayDelay()
             }
         }
     }
@@ -519,6 +695,8 @@ Scope {
             root.colors = Object.assign({}, root.colors, {
                 [sample]: code === 0 && status === 0 && /^#[0-9a-f]{6}$/i.test(color) ? color : ""
             })
+            if (!root.busy)
+                root.commitThemeAccent()
             Qt.callLater(root.requestColor)
         }
     }

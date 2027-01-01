@@ -16,12 +16,12 @@ Item {
         target: "appearance"
 
         function setTheme(mode: string): void {
-            if (mode === "light" || mode === "dark")
+            if (["dark", "light", "glass"].includes(mode))
                 Preferences.apply("mode", mode)
         }
 
         function toggleTheme(): void {
-            setTheme(Theme.dark ? "light" : "dark")
+            setTheme(Theme.nextMode)
         }
 
         function toggleEdgeHover(): void {

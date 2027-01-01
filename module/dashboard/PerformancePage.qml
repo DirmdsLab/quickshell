@@ -13,11 +13,15 @@ GridLayout {
     readonly property var gpuDevices: sampler.gpuDevices
     readonly property var disks: sampler.disks
     property bool showDisks: false
+    property int diskPage: 0
+    readonly property int disksPerPage: 4
+    readonly property int diskPageCount: Math.max(1, Math.ceil(disks.length / disksPerPage))
+    onDiskPageCountChanged: diskPage = Math.max(0, Math.min(diskPage, diskPageCount - 1))
     readonly property var rootDisk: disks.find(disk => disk.mount === "/") ?? ({})
     readonly property var gpu: gpuDevices.find(device => device.key === Preferences.performanceGpu)
         ?? gpuDevices[0] ?? ({})
 
-    columns: width >= 610 ? 3 : 2
+    columns: 3
     columnSpacing: 10
     rowSpacing: 10
 
@@ -64,6 +68,8 @@ GridLayout {
     MetricCard {
         Layout.fillWidth: true
         Layout.minimumWidth: 0
+        Layout.fillHeight: true
+        Layout.minimumHeight: 0
         visible: !root.showDisks
         title: "CPU"
         usage: root.readings.cpuUsage ?? -1
@@ -73,6 +79,8 @@ GridLayout {
     MetricCard {
         Layout.fillWidth: true
         Layout.minimumWidth: 0
+        Layout.fillHeight: true
+        Layout.minimumHeight: 0
         visible: !root.showDisks
         title: "GPU"
         usage: root.gpu.usage ?? -1
@@ -83,6 +91,8 @@ GridLayout {
     MetricCard {
         Layout.fillWidth: true
         Layout.minimumWidth: 0
+        Layout.fillHeight: true
+        Layout.minimumHeight: 0
         visible: !root.showDisks
         title: root.gpu.memoryTitle ?? "VRAM"
         usage: root.gpu.memoryTotal > 0 && Number.isFinite(root.gpu.memoryUsed)
@@ -94,6 +104,8 @@ GridLayout {
     MetricCard {
         Layout.fillWidth: true
         Layout.minimumWidth: 0
+        Layout.fillHeight: true
+        Layout.minimumHeight: 0
         visible: !root.showDisks
         title: "RAM"
         usage: root.readings.ramUsage ?? -1
@@ -103,6 +115,8 @@ GridLayout {
     MetricCard {
         Layout.fillWidth: true
         Layout.minimumWidth: 0
+        Layout.fillHeight: true
+        Layout.minimumHeight: 0
         visible: !root.showDisks
         title: "Storage /"
         usage: root.readings.diskUsage ?? -1
@@ -112,28 +126,41 @@ GridLayout {
     MetricCard {
         Layout.fillWidth: true
         Layout.minimumWidth: 0
+        Layout.fillHeight: true
+        Layout.minimumHeight: 0
         visible: !root.showDisks
         clickable: true
         title: "Disk I/O"
         usage: root.rootDisk.busy ?? -1
         showLatestUsage: true
         detail: "Write " + root.rate(root.rootDisk.writeRate)
-        onClicked: root.showDisks = true
+        onClicked: {
+            root.diskPage = 0
+            root.showDisks = true
+        }
     }
 
     ColumnLayout {
         Layout.fillWidth: true
+        Layout.fillHeight: true
+        Layout.minimumWidth: 0
+        Layout.minimumHeight: 0
         Layout.columnSpan: root.columns
         visible: root.showDisks
-        spacing: 8
+        spacing: 6
 
         RowLayout {
             Layout.fillWidth: true
+            Layout.minimumHeight: 34
+            Layout.preferredHeight: 34
+            Layout.maximumHeight: 34
             spacing: 6
 
             MaterialIconButton {
                 glyph: "back"
                 label: "Back to performance"
+                implicitWidth: 34
+                implicitHeight: 34
                 onClicked: root.showDisks = false
             }
 
@@ -144,103 +171,157 @@ GridLayout {
                 font.pixelSize: 16
                 font.weight: Font.DemiBold
             }
+
+            Text {
+                text: root.disks.length + (root.disks.length === 1 ? " partition" : " partitions")
+                color: Theme.surfaceVariantText
+                font.pixelSize: 11
+            }
         }
 
-        Text {
+        Item {
             Layout.fillWidth: true
-            visible: root.disks.length === 0
-            text: "No mounted partitions found"
-            color: Theme.surfaceVariantText
-            font.pixelSize: 12
-        }
+            Layout.fillHeight: true
+            Layout.minimumHeight: 0
 
-        Repeater {
-            model: root.disks
+            Text {
+                anchors.centerIn: parent
+                visible: root.disks.length === 0
+                text: "No mounted partitions found"
+                color: Theme.surfaceVariantText
+                font.pixelSize: 12
+            }
 
-            Rectangle {
-                id: row
+            GridLayout {
+                id: diskGrid
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                columns: 2
+                columnSpacing: 8
+                rowSpacing: 8
 
-                required property var modelData
-
-                Layout.fillWidth: true
-                implicitHeight: content.implicitHeight + 20
-                radius: 16
-                color: Theme.surfaceContainer
-
-                ColumnLayout {
-                    id: content
-                    anchors.fill: parent
-                    anchors.margins: 10
-                    spacing: 5
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 8
-
-                        Text {
-                            Layout.fillWidth: true
-                            text: row.modelData.mount
-                            elide: Text.ElideMiddle
-                            color: Theme.surfaceText
-                            font.pixelSize: 13
-                            font.weight: Font.Medium
-                        }
-
-                        Text {
-                            text: row.modelData.device + " · " + row.modelData.fstype
-                            color: Theme.surfaceVariantText
-                            font.pixelSize: 11
-                        }
-                    }
+                Repeater {
+                    model: root.disks.slice(root.diskPage * root.disksPerPage,
+                        (root.diskPage + 1) * root.disksPerPage)
 
                     Rectangle {
+                        id: row
+                        required property var modelData
+
                         Layout.fillWidth: true
-                        implicitHeight: 4
-                        radius: 2
-                        color: Theme.surfaceHighest
+                        Layout.minimumWidth: 0
+                        Layout.preferredWidth: 1
+                        Layout.minimumHeight: 112
+                        Layout.preferredHeight: 112
+                        Layout.maximumHeight: 112
+                        radius: 16
+                        color: Theme.surfaceContainer
+                        clip: true
 
-                        Rectangle {
-                            width: row.modelData.usage > 0 ? parent.width * Math.min(100, row.modelData.usage) / 100 : 0
-                            height: parent.height
-                            radius: parent.radius
-                            color: Theme.primary
-                        }
-                    }
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: 9
+                            spacing: 4
 
-                    Text {
-                        Layout.fillWidth: true
-                        text: root.bytes(row.modelData.used) + " / " + root.bytes(row.modelData.total)
-                            + (row.modelData.usage >= 0 ? " (" + Math.round(row.modelData.usage) + "%)" : "")
-                        color: Theme.surfaceVariantText
-                        font.pixelSize: 11
-                    }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 6
 
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 12
+                                Text {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    text: row.modelData.mount
+                                    textFormat: Text.PlainText
+                                    elide: Text.ElideMiddle
+                                    color: Theme.surfaceText
+                                    font.pixelSize: 13
+                                    font.weight: Font.Medium
+                                }
 
-                        Text {
-                            Layout.fillWidth: true
-                            text: "Read  " + root.rate(row.modelData.readRate)
-                            color: Theme.surfaceText
-                            font.pixelSize: 12
-                        }
+                                Text {
+                                    Layout.maximumWidth: row.width * 0.46
+                                    text: row.modelData.device + " · " + row.modelData.fstype
+                                    textFormat: Text.PlainText
+                                    elide: Text.ElideMiddle
+                                    color: Theme.surfaceVariantText
+                                    font.pixelSize: 11
+                                }
+                            }
 
-                        Text {
-                            Layout.fillWidth: true
-                            text: "Write  " + root.rate(row.modelData.writeRate)
-                            color: Theme.surfaceText
-                            font.pixelSize: 12
-                        }
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 4
+                                radius: 2
+                                color: Theme.surfaceHighest
 
-                        Text {
-                            text: row.modelData.busy >= 0 ? "Busy " + Math.round(row.modelData.busy) + "%" : "Busy —"
-                            color: Theme.surfaceVariantText
-                            font.pixelSize: 11
+                                Rectangle {
+                                    width: row.modelData.usage > 0 ? parent.width * Math.min(100, row.modelData.usage) / 100 : 0
+                                    height: parent.height
+                                    radius: parent.radius
+                                    color: Theme.primary
+                                }
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: root.bytes(row.modelData.used) + " / " + root.bytes(row.modelData.total)
+                                    + (row.modelData.usage >= 0 ? " (" + Math.round(row.modelData.usage) + "%)" : "")
+                                elide: Text.ElideRight
+                                color: Theme.surfaceVariantText
+                                font.pixelSize: 11
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    text: "Read  " + root.rate(row.modelData.readRate)
+                                    elide: Text.ElideRight
+                                    color: Theme.surfaceText
+                                    font.pixelSize: 12
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    text: "Write  " + root.rate(row.modelData.writeRate)
+                                    elide: Text.ElideRight
+                                    color: Theme.surfaceText
+                                    font.pixelSize: 12
+                                }
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: row.modelData.busy >= 0 ? "Busy " + Math.round(row.modelData.busy) + "%" : "Busy —"
+                                color: Theme.surfaceVariantText
+                                font.pixelSize: 11
+                            }
                         }
                     }
                 }
+
+                // Keep both grid columns equal even on a last page with one card.
+                Item {
+                    visible: root.disks.length - root.diskPage * root.disksPerPage === 1
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.preferredWidth: 1
+                    Layout.preferredHeight: 1
+                }
             }
+        }
+
+        DashboardPager {
+            Layout.fillWidth: true
+            visible: root.diskPageCount > 1
+            pageIndex: root.diskPage
+            pageCount: root.diskPageCount
+            onPageRequested: index => { root.diskPage = index }
         }
     }
 }

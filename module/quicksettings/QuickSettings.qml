@@ -10,6 +10,14 @@ PanelCard {
     id: root
 
     signal settingsRequested()
+    signal keyboardRequested()
+    property bool keyboardOpen: false
+    property int tilePage: 0
+    signal themeRequested(point origin)
+    property real outputExpansion: showOutputs ? 1 : 0
+    Behavior on outputExpansion {
+        NumberAnimation { duration: 250; easing.type: Easing.InOutCubic }
+    }
     property bool showOutputs: false
     readonly property bool hasOutput: !!SystemState.sink?.audio
 
@@ -23,7 +31,10 @@ PanelCard {
     anchors.right: parent.right
 
     onOpenChanged: if (open) SystemState.refresh()
-    onVisibleChanged: if (!visible) showOutputs = false
+    onVisibleChanged: if (!visible) {
+        showOutputs = false
+        tilePage = 0
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -41,6 +52,18 @@ PanelCard {
                 font.pixelSize: 25
                 font.weight: Font.Medium
                 elide: Text.ElideRight
+            }
+
+            MaterialIconButton {
+                id: themeButton
+                glyph: "sun"
+                alternateGlyph: "moon"
+                alternateProgress: Theme.darkProgress
+                thirdGlyph: "glass"
+                thirdProgress: Theme.glassProgress
+                label: Theme.modeLabel(Theme.mode) + " theme - Switch to " + Theme.modeLabel(Theme.nextMode)
+                tonal: true
+                onClicked: root.themeRequested(themeButton.mapToItem(null, themeButton.width / 2, themeButton.height / 2))
             }
 
             MaterialIconButton {
@@ -71,42 +94,122 @@ PanelCard {
                 width: scroll.availableWidth
                 spacing: 12
 
-                GridLayout {
+                ColumnLayout {
                     Layout.fillWidth: true
-                    columns: 2
-                    columnSpacing: 8
-                    rowSpacing: 8
+                    spacing: 2
+                    // Five quick actions on two vertically paginated pages.
+                    // The tile area consumes wheel events; volume/output scrolling
+                    // outside this area continues to use the original ScrollView.
+                    Item {
+                        id: tileViewport
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 146
+                        clip: true
 
-                    QuickTile {
-                        text: "Internet"
-                        glyph: "wifi"
-                        selected: SystemState.internetEnabled
-                        enabled: SystemState.internetAvailable && !SystemState.networkingBusy
-                        onClicked: SystemState.toggleInternet()
+                        Column {
+                            id: tilePages
+                            width: tileViewport.width
+                            y: -root.tilePage * (tileViewport.height + 8)
+                            spacing: 8
+                            Behavior on y { NumberAnimation { duration: 240; easing.type: Easing.InOutCubic } }
+
+                            GridLayout {
+                                width: tileViewport.width
+                                height: tileViewport.height
+                                columns: 2
+                                columnSpacing: 8
+                                rowSpacing: 8
+                                enabled: root.tilePage === 0
+
+                                QuickTile {
+                                    text: "Internet"
+                                    glyph: "wifi"
+                                    selected: SystemState.internetEnabled
+                                    enabled: SystemState.internetAvailable && !SystemState.networkingBusy
+                                    onClicked: SystemState.toggleInternet()
+                                }
+                                QuickTile {
+                                    text: "Virtual keyboard"
+                                    glyph: "keyboard"
+                                    selected: root.keyboardOpen
+                                    onClicked: root.keyboardRequested()
+                                }
+                                QuickTile {
+                                    text: "Bluetooth"
+                                    glyph: "bluetooth"
+                                    selected: SystemState.bluetoothEnabled
+                                    enabled: !!SystemState.adapter && !SystemState.airplaneEnabled && !SystemState.networkingBusy
+                                    onClicked: SystemState.setBluetooth(!SystemState.bluetoothEnabled)
+                                }
+                                QuickTile {
+                                    text: "Hotspot"
+                                    glyph: "hotspot"
+                                    selected: SystemState.hotspotEnabled
+                                    enabled: !SystemState.networkingBusy && !!SystemState.hotspotDevice && !SystemState.airplaneEnabled
+                                    onClicked: SystemState.toggleHotspot()
+                                }
+                            }
+
+                            GridLayout {
+                                width: tileViewport.width
+                                height: tileViewport.height
+                                columns: 2
+                                columnSpacing: 8
+                                rowSpacing: 8
+                                enabled: root.tilePage === 1
+
+                                QuickTile {
+                                    text: "Airplane mode"
+                                    glyph: "plane"
+                                    selected: SystemState.airplaneEnabled
+                                    enabled: SystemState.airplaneAvailable && !SystemState.networkingBusy
+                                    onClicked: SystemState.toggleAirplane()
+                                }
+                                Item { Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.preferredHeight: 69 }
+                                Item { Layout.columnSpan: 2; Layout.fillWidth: true; Layout.preferredHeight: 69 }
+                            }
+                        }
+
+                        WheelHandler {
+                            target: null
+                            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                            orientation: Qt.Vertical
+                            onWheel: event => {
+                                const delta = event.angleDelta.y || event.pixelDelta.y
+                                if (delta !== 0)
+                                    root.tilePage = delta < 0 ? 1 : 0
+                                event.accepted = true
+                            }
+                        }
                     }
 
-                    QuickTile {
-                        text: "Bluetooth"
-                        glyph: "bluetooth"
-                        selected: SystemState.bluetoothEnabled
-                        enabled: !!SystemState.adapter && !SystemState.airplaneEnabled && !SystemState.networkingBusy
-                        onClicked: SystemState.setBluetooth(!SystemState.bluetoothEnabled)
-                    }
-
-                    QuickTile {
-                        text: "Hotspot"
-                        glyph: "hotspot"
-                        selected: SystemState.hotspotEnabled
-                        enabled: !SystemState.networkingBusy && !!SystemState.hotspotDevice && !SystemState.airplaneEnabled
-                        onClicked: SystemState.toggleHotspot()
-                    }
-
-                    QuickTile {
-                        text: "Airplane mode"
-                        glyph: "plane"
-                        selected: SystemState.airplaneEnabled
-                        enabled: SystemState.airplaneAvailable && !SystemState.networkingBusy
-                        onClicked: SystemState.toggleAirplane()
+                    RowLayout {
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.preferredHeight: 18
+                        spacing: 5
+                        Repeater {
+                            model: 2
+                            delegate: Item {
+                                id: pageDot
+                                required property int index
+                                Layout.preferredWidth: 28
+                                Layout.preferredHeight: 18
+                                Rectangle {
+                                    anchors.centerIn: parent
+                                    width: root.tilePage === pageDot.index ? 18 : 7
+                                    height: 7
+                                    radius: 4
+                                    color: root.tilePage === pageDot.index ? Theme.primary : Theme.outline
+                                    Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                    Behavior on color { ColorAnimation { duration: 160 } }
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.tilePage = pageDot.index
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -166,31 +269,55 @@ PanelCard {
                     }
                 }
 
-                SettingRow {
+                ColumnLayout {
                     Layout.fillWidth: true
-                    label: "Audio output"
-                    detail: SystemState.outputName(SystemState.sink)
+                    spacing: 0
 
-                    MaterialIconButton {
-                        glyph: "chevron"
-                        label: root.showOutputs ? "Hide audio outputs" : "Choose audio output"
-                        selected: root.showOutputs
-                        enabled: SystemState.outputDevices.length > 0
-                        onClicked: root.showOutputs = !root.showOutputs
-                    }
-                }
-
-                Repeater {
-                    model: root.showOutputs ? SystemState.outputDevices : []
-                    delegate: ActionButton {
-                        required property var modelData
+                    SettingRow {
                         Layout.fillWidth: true
-                        flat: true
-                        text: SystemState.outputName(modelData)
-                        selected: modelData === SystemState.sink
-                        onClicked: {
-                            SystemState.selectOutput(modelData)
-                            root.showOutputs = false
+                        label: "Audio output"
+                        detail: SystemState.outputName(SystemState.sink)
+
+                        MaterialIconButton {
+                            glyph: "chevron"
+                            label: root.showOutputs ? "Hide audio outputs" : "Choose audio output"
+                            selected: root.showOutputs
+                            enabled: SystemState.outputDevices.length > 0
+                            rotation: 180 * root.outputExpansion
+                            onClicked: root.showOutputs = !root.showOutputs
+                        }
+                    }
+
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.minimumHeight: 0
+                        Layout.preferredHeight: (outputRows.implicitHeight + 8) * root.outputExpansion
+                        Layout.maximumHeight: Layout.preferredHeight
+                        visible: root.showOutputs || root.outputExpansion > 0
+                        enabled: root.showOutputs
+                        clip: true
+
+                        ColumnLayout {
+                            id: outputRows
+                            width: parent.width
+                            y: 8 - 8 * (1 - root.outputExpansion)
+                            opacity: root.outputExpansion
+                            spacing: 6
+
+                            Repeater {
+                                model: root.showOutputs || root.outputExpansion > 0 ? SystemState.outputDevices : []
+                                delegate: ActionButton {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    flat: true
+                                    text: SystemState.outputName(modelData)
+                                    selected: modelData === SystemState.sink
+                                    onClicked: {
+                                        SystemState.selectOutput(modelData)
+                                        root.showOutputs = false
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -258,6 +385,8 @@ PanelCard {
         background: Rectangle {
             radius: tile.selected ? 28 : 20
             color: tile.selected ? Theme.primary : Theme.surfaceHigh
+            Behavior on radius { NumberAnimation { duration: 210; easing.type: Easing.OutCubic } }
+            Behavior on color { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
             border.color: tile.selected ? Theme.primaryText : Theme.primary
             border.width: tile.visualFocus ? 2 : 0
 
@@ -266,6 +395,7 @@ PanelCard {
                 radius: parent.radius
                 color: tile.foreground
                 opacity: !tile.enabled ? 0 : tile.down ? 0.16 : tile.hovered ? 0.09 : 0
+                Behavior on opacity { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
             }
         }
     }

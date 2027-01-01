@@ -19,12 +19,25 @@ PanelWindow {
     id: root
 
     required property ShellScreen modelData
-    required property bool settingsOpen
     required property var notificationCenter
     required property WallpaperController wallpaperController
     property bool notificationHovered: false
+    property bool virtualKeyboardOpen: false
+    // Transient only; do not alter the saved/user-controlled pause preference.
+    property bool screenshotSuspended: false
+    readonly property bool interactionPaused: Preferences.overlaysPaused || screenshotSuspended
+    onScreenshotSuspendedChanged: {
+        if (screenshotSuspended) {
+            launcher.cancelConfirmation()
+            dismissPanels()
+            closeDelay.stop()
+            grabReady = false
+        }
+    }
     signal activated(string panelName)
     signal settingsRequested(string page)
+    signal virtualKeyboardRequested()
+    signal themeRequested(point origin)
     signal lyricsRequested(string selectedSource, string currentSource)
     signal dmenuFinished(bool accepted, string value)
 
@@ -41,9 +54,9 @@ PanelWindow {
     readonly property bool launcherAuthorizing: (menu === "launcher" || (allOverlaysOpen && launcher.open))
         && launcher.bootNextAuthorizing
     readonly property bool dmenuRequested: menu === "dmenu" || pendingBottomMenu === "dmenu"
-    readonly property bool edgesEnabled: !Preferences.overlaysPaused && Preferences.edgeHover && !settingsOpen
+    readonly property bool edgesEnabled: !root.interactionPaused && Preferences.edgeHover
         && !workspaces.visible && !launcherAuthorizing && !allOverlaysOpen
-    readonly property bool wantsGrab: !Preferences.overlaysPaused && (!!menu || allOverlaysOpen)
+    readonly property bool wantsGrab: !root.interactionPaused && (!!menu || allOverlaysOpen)
         && (!hoverOpened || !overMenu) && !launcherAuthorizing && !workspaces.dragging
     // Hover panels only grab input while the existing auto-hide timer is pending.
     // Keep the shortcut grace period, but accept outside clicks immediately on hover exit.
@@ -72,12 +85,29 @@ PanelWindow {
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.namespace: "uwu-overlay"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: Preferences.overlaysPaused || (!menu && !allOverlaysOpen) || launcherAuthorizing
+    WlrLayershell.keyboardFocus: root.interactionPaused || (!menu && !allOverlaysOpen) || launcherAuthorizing
         || workspaces.dragging ? WlrKeyboardFocus.None
         : (!hoverOpened || menu === "launcher" || menu === "clipboard" || menu === "workspaces") ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
     color: "transparent"
     // Keep the layer's screen geometry stable for shortcut openings.
     visible: !Preferences.overlaysPaused
+
+    readonly property alias themeRevealController: themeReveal
+
+    function themeRevealBounds() {
+        const panels = [launcher, clipboard, dmenu, wallpaperPicker,
+            quicksettings, navbar, dashboard, edgeLevels, workspaces]
+        return panels.filter(panel => panel.visible && panel.width > 0 && panel.height > 0)
+            .map(panel => {
+                const start = panel.mapToItem(null, 0, 0)
+                const end = panel.mapToItem(null, panel.width, panel.height)
+                // Include curved edge extensions used by PanelCard / MagicLamp.
+                const pad = panel === workspaces ? 0 : 30
+                return Qt.rect(Math.max(0, start.x - pad), Math.max(0, start.y - pad),
+                    Math.min(root.width, end.x + pad) - Math.max(0, start.x - pad),
+                    Math.min(root.height, end.y + pad) - Math.max(0, start.y - pad))
+            })
+    }
 
     function itemFor(name) {
         switch (name) {
@@ -105,7 +135,7 @@ PanelWindow {
     }
 
     function openDmenu(request) {
-        if (launcherAuthorizing || dmenuRequested)
+        if (root.interactionPaused || launcherAuthorizing || dmenuRequested)
             return false
         dmenu.prepare(request)
         openMenu("dmenu", false)
@@ -118,7 +148,7 @@ PanelWindow {
     }
 
     function finishBottomHandoff() {
-        if (Preferences.overlaysPaused || !pendingBottomMenu || isBottomMenu(menu))
+        if (root.interactionPaused || !pendingBottomMenu || isBottomMenu(menu))
             return
 
         if (hasOtherBottomPanel(pendingBottomMenu))
@@ -126,23 +156,21 @@ PanelWindow {
 
         const name = pendingBottomMenu
         const viaHover = pendingBottomHover
-        if (settingsOpen && name === "dmenu") {
-            closeMenu(name)
-            return
-        }
         clearBottomRequest()
-        if (!settingsOpen && (!viaHover || Preferences.edgeHover))
+        if (!viaHover || Preferences.edgeHover)
             openMenu(name, viaHover)
     }
 
     function openMenu(name, viaHover) {
-        if (Preferences.overlaysPaused || launcherAuthorizing)
+        if (root.interactionPaused || launcherAuthorizing)
             return
 
         if (allOverlaysOpen) {
             if (viaHover)
                 return
             if (groupedMenus.includes(name)) {
+                if (!itemFor(name).open)
+                    themeReveal?.cancel()
                 itemFor(name).show()
                 focusMenu(name)
                 return
@@ -153,7 +181,7 @@ PanelWindow {
         const bottomMenu = isBottomMenu(name)
         const switchingBottomMenus = bottomMenu && isBottomMenu(menu)
         const interruptingDmenu = name !== "dmenu" && dmenuRequested
-        if (viaHover && (settingsOpen || modalLauncher
+        if (viaHover && (modalLauncher
             || (menu && !hoverOpened && !switchingBottomMenus && !interruptingDmenu)))
             return
 
@@ -168,6 +196,7 @@ PanelWindow {
             return
         }
 
+        themeReveal?.cancel()
         if (bottomMenu && hasOtherBottomPanel(name)) {
             if (pendingBottomMenu !== name || !viaHover) {
                 pendingBottomMenu = name
@@ -212,6 +241,7 @@ PanelWindow {
     }
 
     function dismissPanels() {
+        themeReveal?.cancel()
         if (allOverlaysOpen) {
             for (const name of groupedMenus)
                 itemFor(name).hide()
@@ -224,8 +254,9 @@ PanelWindow {
     }
 
     function showAllOverlays() {
-        if (Preferences.overlaysPaused || launcherAuthorizing || allOverlaysOpen)
+        if (root.interactionPaused || launcherAuthorizing || allOverlaysOpen)
             return
+        themeReveal?.cancel()
         dismissPanels()
         closeDelay.stop()
         grabReady = false
@@ -257,7 +288,7 @@ PanelWindow {
     }
 
     function showWorkspaceDrag(position, viaCorner) {
-        if (!modelData || Preferences.overlaysPaused || settingsOpen || launcherAuthorizing)
+        if (!modelData || root.interactionPaused || launcherAuthorizing)
             return false
         workspaces.dragging = true
         updateWorkspaceDrag(position)
@@ -303,6 +334,7 @@ PanelWindow {
     }
 
     function menuClosed(name) {
+        themeReveal?.cancel()
         if (allOverlaysOpen && groupedMenus.includes(name)
             && !groupedMenus.some(entry => itemFor(entry).open))
             endOverlayGroup()
@@ -324,10 +356,6 @@ PanelWindow {
     onOverMenuChanged: updateHoverClose()
     onHoverOpenedChanged: updateHoverClose()
     onLauncherAuthorizingChanged: if (launcherAuthorizing) grabReady = false
-    onSettingsOpenChanged: {
-        if (settingsOpen)
-            dismissPanels()
-    }
 
     Connections {
         target: Preferences
@@ -436,253 +464,263 @@ PanelWindow {
         Region {
             x: Math.round(launcher.x)
             y: Math.round(launcher.y)
-            width: launcher.open && !root.launcherAuthorizing ? Math.round(launcher.width) : 0
-            height: launcher.open && !root.launcherAuthorizing ? Math.round(launcher.height) : 0
+            width: !root.screenshotSuspended && launcher.open && !root.launcherAuthorizing ? Math.round(launcher.width) : 0
+            height: !root.screenshotSuspended && launcher.open && !root.launcherAuthorizing ? Math.round(launcher.height) : 0
         }
         Region {
             x: Math.round(clipboard.x)
             y: Math.round(clipboard.y)
-            width: clipboard.open ? Math.round(clipboard.width) : 0
-            height: clipboard.open ? Math.round(clipboard.height) : 0
+            width: !root.screenshotSuspended && clipboard.open ? Math.round(clipboard.width) : 0
+            height: !root.screenshotSuspended && clipboard.open ? Math.round(clipboard.height) : 0
         }
         Region {
             x: Math.round(dmenu.x)
             y: Math.round(dmenu.y)
-            width: dmenu.open ? Math.round(dmenu.width) : 0
-            height: dmenu.open ? Math.round(dmenu.height) : 0
+            width: !root.screenshotSuspended && dmenu.open ? Math.round(dmenu.width) : 0
+            height: !root.screenshotSuspended && dmenu.open ? Math.round(dmenu.height) : 0
         }
         Region {
             x: Math.round(wallpaperPicker.x)
             y: Math.round(wallpaperPicker.y)
-            width: wallpaperPicker.open ? Math.round(wallpaperPicker.width) : 0
-            height: wallpaperPicker.open ? Math.round(wallpaperPicker.height) : 0
+            width: !root.screenshotSuspended && wallpaperPicker.open ? Math.round(wallpaperPicker.width) : 0
+            height: !root.screenshotSuspended && wallpaperPicker.open ? Math.round(wallpaperPicker.height) : 0
         }
         Region {
             x: Math.round(quicksettings.x)
             y: Math.round(quicksettings.y)
-            width: quicksettings.open ? Math.round(quicksettings.width) : 0
-            height: quicksettings.open ? Math.round(quicksettings.height) : 0
+            width: !root.screenshotSuspended && quicksettings.open ? Math.round(quicksettings.width) : 0
+            height: !root.screenshotSuspended && quicksettings.open ? Math.round(quicksettings.height) : 0
             topLeftRadius: quicksettings.cornerRadius
         }
         Region {
             x: Math.round(navbar.x)
             y: Math.round(navbar.y)
-            width: navbar.open ? Math.round(navbar.width) : 0
-            height: navbar.open ? Math.round(navbar.height) : 0
+            width: !root.screenshotSuspended && navbar.open ? Math.round(navbar.width) : 0
+            height: !root.screenshotSuspended && navbar.open ? Math.round(navbar.height) : 0
             bottomLeftRadius: navbar.cornerRadius
         }
         Region {
             x: Math.round(dashboard.x)
             y: Math.round(dashboard.y)
-            width: dashboard.open ? Math.round(dashboard.width) : 0
-            height: dashboard.open ? Math.round(dashboard.height) : 0
+            width: !root.screenshotSuspended && dashboard.open ? Math.round(dashboard.width) : 0
+            height: !root.screenshotSuspended && dashboard.open ? Math.round(dashboard.height) : 0
             bottomLeftRadius: dashboard.cornerRadius
             bottomRightRadius: dashboard.cornerRadius
         }
         Region {
             x: Math.round(edgeLevels.x)
             y: Math.round(edgeLevels.y)
-            width: edgeLevels.open ? Math.round(edgeLevels.width) : 0
-            height: edgeLevels.open ? Math.round(edgeLevels.height) : 0
+            width: !root.screenshotSuspended && edgeLevels.open ? Math.round(edgeLevels.width) : 0
+            height: !root.screenshotSuspended && edgeLevels.open ? Math.round(edgeLevels.height) : 0
             topLeftRadius: edgeLevels.cornerRadius
             bottomLeftRadius: edgeLevels.cornerRadius
         }
         Region {
-            width: workspaces.visible ? root.width : 0
-            height: workspaces.visible ? root.height : 0
+            width: !root.screenshotSuspended && workspaces.visible ? root.width : 0
+            height: !root.screenshotSuspended && workspaces.visible ? root.height : 0
         }
         Region {
-            width: root.modalLauncher && !root.launcherAuthorizing ? root.width : 0
-            height: root.modalLauncher && !root.launcherAuthorizing ? root.height : 0
+            width: !root.screenshotSuspended && root.modalLauncher && !root.launcherAuthorizing ? root.width : 0
+            height: !root.screenshotSuspended && root.modalLauncher && !root.launcherAuthorizing ? root.height : 0
         }
     }
 
-    Launcher {
-        id: launcher
-        originX: launcherEdge.x + launcherEdge.width / 2 - launcher.x
-        onOpenChanged: if (!open) root.menuClosed("launcher")
-        onTransitionProgressChanged: {
-            if (!open && transitionProgress <= 0)
-                Qt.callLater(root.finishBottomHandoff)
-        }
-        onSettingsRequested: root.settingsRequested("")
-        onWindowRequested: (workspace, address) => workspaces.switchTo(workspace, address)
+    ThemeReveal {
+        id: themeReveal
+        anchors.fill: parent
+        visible: !root.screenshotSuspended
+        enabled: !root.screenshotSuspended
 
-        HoverHandler {
-            id: launcherPointer
-            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-        }
-    }
+        Launcher {
+            id: launcher
+            originX: launcherEdge.x + launcherEdge.width / 2 - launcher.x
+            onOpenChanged: if (!open) root.menuClosed("launcher")
+            onTransitionProgressChanged: {
+                if (!open && transitionProgress <= 0)
+                    Qt.callLater(root.finishBottomHandoff)
+            }
+            onSettingsRequested: root.settingsRequested("")
+            onWindowRequested: (workspace, address) => workspaces.switchTo(workspace, address)
 
-    Clipboard {
-        id: clipboard
-        originX: clipboardEdge.x + clipboardEdge.width / 2 - clipboard.x
-        onOpenChanged: if (!open) root.menuClosed("clipboard")
-        onTransitionProgressChanged: {
-            if (!open && transitionProgress <= 0)
-                Qt.callLater(root.finishBottomHandoff)
-        }
-
-        HoverHandler {
-            id: clipboardPointer
-            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-        }
-    }
-
-    WallpaperPicker {
-        id: wallpaperPicker
-        controller: root.wallpaperController
-        outputName: root.modelData.name
-        onOpenChanged: if (!open) root.menuClosed("wallpaper")
-        onTransitionProgressChanged: {
-            if (!open && transitionProgress <= 0)
-                Qt.callLater(root.finishBottomHandoff)
-        }
-    }
-
-    Dmenu {
-        id: dmenu
-        onFinished: (accepted, value) => {
-            root.menuClosed("dmenu")
-            root.dmenuFinished(accepted, value)
-        }
-        onTransitionProgressChanged: {
-            if (!open && transitionProgress <= 0)
-                Qt.callLater(root.finishBottomHandoff)
-        }
-    }
-
-    WorkspaceOverview {
-        id: workspaces
-        outputScreen: root.screen
-        sourceMonitor: root.modelData?.name || ""
-        onOpenChanged: if (!open) root.menuClosed("workspaces")
-    }
-
-    QuickSettings {
-        id: quicksettings
-        escapeEnabled: !root.allOverlaysOpen
-        height: Math.min(implicitHeight, Math.max(1, root.height - edgeLevels.height - root.rightPanelGap))
-        originX: quickEdge.x + quickEdge.width / 2 - quicksettings.x
-        onOpenChanged: if (!open) root.menuClosed("quicksettings")
-        onSettingsRequested: root.settingsRequested("")
-    }
-
-    Navbar {
-        id: navbar
-        escapeEnabled: !root.allOverlaysOpen
-        originX: navbarEdge.x + navbarEdge.width / 2 - navbar.x
-        onOpenChanged: if (!open) root.menuClosed("navbar")
-        onNavigate: destination => {
-            if (destination === "settings")
-                root.settingsRequested("")
-            else if (destination === "notifications")
-                root.settingsRequested("notifications")
-            else
-                root.openMenu(destination, false)
-        }
-    }
-
-    DashboardPanel {
-        id: dashboard
-        escapeEnabled: !root.allOverlaysOpen
-        notificationCenter: root.notificationCenter
-        onOpenChanged: if (!open) root.menuClosed("dashboard")
-        onLyricsRequested: (selectedSource, currentSource) => {
-            dashboard.hide()
-            root.lyricsRequested(selectedSource, currentSource)
-        }
-    }
-
-    EdgeLevels {
-        id: edgeLevels
-        escapeEnabled: !root.allOverlaysOpen
-        // Reserve the same space for Quick Settings whether it is open or closed.
-        anchors.verticalCenterOffset: Math.min(0, Math.floor(quicksettings.y - root.rightPanelGap)
-            - Math.ceil((root.height + height) / 2))
-        onOpenChanged: if (!open) root.menuClosed("edgelevels")
-    }
-
-    EdgeTrigger {
-        id: launcherEdge
-        anchors.bottom: parent.bottom
-        anchors.right: parent.horizontalCenter
-        width: Math.floor(Math.min(110, parent.width / 4))
-        height: 4
-        available: root.edgesEnabled
-        onEntered: root.openMenu("launcher", true)
-    }
-
-    EdgeTrigger {
-        id: clipboardEdge
-        anchors.bottom: parent.bottom
-        anchors.left: parent.horizontalCenter
-        width: launcherEdge.width
-        height: launcherEdge.height
-        available: root.edgesEnabled
-        onEntered: root.openMenu("clipboard", true)
-    }
-
-    EdgeTrigger {
-        id: workspacesEdge
-        anchors.top: parent.top
-        anchors.left: parent.left
-        z: 11
-        width: navbarEdge.width
-        height: navbarEdge.height
-        available: !Preferences.overlaysPaused && Preferences.edgeHover && !root.settingsOpen
-            && !root.launcherAuthorizing && root.workspaceHoverArmed && !workspaces.dragging
-            && (root.edgesEnabled || workspaces.open)
-        onHoveredChanged: if (!hovered) root.workspaceHoverArmed = true
-        onEntered: {
-            if (workspaces.open) {
-                root.workspaceHoverArmed = false
-                workspaces.hide()
-            } else if (!root.modalLauncher && (!root.menu || root.hoverOpened || root.dmenuRequested)) {
-                root.workspaceHoverArmed = false
-                root.openMenu("workspaces", true)
+            HoverHandler {
+                id: launcherPointer
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
             }
         }
-    }
 
-    EdgeTrigger {
-        id: quickEdge
-        anchors.bottom: parent.bottom
-        anchors.right: parent.right
-        width: Math.min(152, parent.width / 4)
-        height: 4
-        available: root.edgesEnabled
-        onEntered: root.openMenu("quicksettings", true)
-    }
+        Clipboard {
+            id: clipboard
+            originX: clipboardEdge.x + clipboardEdge.width / 2 - clipboard.x
+            onOpenChanged: if (!open) root.menuClosed("clipboard")
+            onTransitionProgressChanged: {
+                if (!open && transitionProgress <= 0)
+                    Qt.callLater(root.finishBottomHandoff)
+            }
 
-    EdgeTrigger {
-        id: navbarEdge
-        anchors.top: parent.top
-        anchors.right: parent.right
-        width: Math.min(96, parent.width / 5)
-        height: 4
-        available: root.edgesEnabled
-        onEntered: root.openMenu("navbar", true)
-    }
+            HoverHandler {
+                id: clipboardPointer
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            }
+        }
 
-    EdgeTrigger {
-        id: dashboardEdge
-        anchors.top: parent.top
-        anchors.horizontalCenter: parent.horizontalCenter
-        width: Math.min(200, parent.width / 3)
-        height: 4
-        available: root.edgesEnabled
-        onEntered: root.openMenu("dashboard", true)
-    }
+        WallpaperPicker {
+            id: wallpaperPicker
+            controller: root.wallpaperController
+            outputName: root.modelData.name
+            onOpenChanged: if (!open) root.menuClosed("wallpaper")
+            onTransitionProgressChanged: {
+                if (!open && transitionProgress <= 0)
+                    Qt.callLater(root.finishBottomHandoff)
+            }
+        }
 
-    EdgeTrigger {
-        id: levelsEdge
-        anchors.right: parent.right
-        anchors.verticalCenter: edgeLevels.verticalCenter
-        width: 4
-        height: Math.min(172, parent.height / 3)
-        available: root.edgesEnabled
-        onEntered: root.openMenu("edgelevels", true)
+        Dmenu {
+            id: dmenu
+            onFinished: (accepted, value) => {
+                root.menuClosed("dmenu")
+                root.dmenuFinished(accepted, value)
+            }
+            onTransitionProgressChanged: {
+                if (!open && transitionProgress <= 0)
+                    Qt.callLater(root.finishBottomHandoff)
+            }
+        }
+
+        WorkspaceOverview {
+            id: workspaces
+            outputScreen: root.screen
+            sourceMonitor: root.modelData?.name || ""
+            onOpenChanged: if (!open) root.menuClosed("workspaces")
+        }
+
+        QuickSettings {
+            id: quicksettings
+            escapeEnabled: !root.allOverlaysOpen
+            height: Math.min(implicitHeight, Math.max(1, root.height - edgeLevels.height - root.rightPanelGap))
+            originX: quickEdge.x + quickEdge.width / 2 - quicksettings.x
+            onOpenChanged: if (!open) root.menuClosed("quicksettings")
+            onSettingsRequested: root.settingsRequested("")
+            onThemeRequested: origin => root.themeRequested(origin)
+            keyboardOpen: root.virtualKeyboardOpen
+            onKeyboardRequested: root.virtualKeyboardRequested()
+        }
+
+        Navbar {
+            id: navbar
+            escapeEnabled: !root.allOverlaysOpen
+            originX: navbarEdge.x + navbarEdge.width / 2 - navbar.x
+            onOpenChanged: if (!open) root.menuClosed("navbar")
+            onNavigate: destination => {
+                if (destination === "settings")
+                    root.settingsRequested("")
+                else if (destination === "notifications")
+                    root.settingsRequested("notifications")
+                else
+                    root.openMenu(destination, false)
+            }
+        }
+
+        DashboardPanel {
+            id: dashboard
+            escapeEnabled: !root.allOverlaysOpen
+            notificationCenter: root.notificationCenter
+            onOpenChanged: if (!open) root.menuClosed("dashboard")
+            onLyricsRequested: (selectedSource, currentSource) => {
+                dashboard.hide()
+                root.lyricsRequested(selectedSource, currentSource)
+            }
+        }
+
+        EdgeLevels {
+            id: edgeLevels
+            escapeEnabled: !root.allOverlaysOpen
+            // Reserve the same space for Quick Settings whether it is open or closed.
+            anchors.verticalCenterOffset: Math.min(0, Math.floor(quicksettings.y - root.rightPanelGap)
+                - Math.ceil((root.height + height) / 2))
+            onOpenChanged: if (!open) root.menuClosed("edgelevels")
+        }
+
+        EdgeTrigger {
+            id: launcherEdge
+            anchors.bottom: parent.bottom
+            anchors.right: parent.horizontalCenter
+            width: Math.floor(Math.min(110, parent.width / 4))
+            height: 4
+            available: root.edgesEnabled
+            onEntered: root.openMenu("launcher", true)
+        }
+
+        EdgeTrigger {
+            id: clipboardEdge
+            anchors.bottom: parent.bottom
+            anchors.left: parent.horizontalCenter
+            width: launcherEdge.width
+            height: launcherEdge.height
+            available: root.edgesEnabled
+            onEntered: root.openMenu("clipboard", true)
+        }
+
+        EdgeTrigger {
+            id: workspacesEdge
+            anchors.top: parent.top
+            anchors.left: parent.left
+            z: 11
+            width: navbarEdge.width
+            height: navbarEdge.height
+            available: !root.interactionPaused && Preferences.edgeHover
+                && !root.launcherAuthorizing && root.workspaceHoverArmed && !workspaces.dragging
+                && (root.edgesEnabled || workspaces.open)
+            onHoveredChanged: if (!hovered) root.workspaceHoverArmed = true
+            onEntered: {
+                if (workspaces.open) {
+                    root.workspaceHoverArmed = false
+                    workspaces.hide()
+                } else if (!root.modalLauncher && (!root.menu || root.hoverOpened || root.dmenuRequested)) {
+                    root.workspaceHoverArmed = false
+                    root.openMenu("workspaces", true)
+                }
+            }
+        }
+
+        EdgeTrigger {
+            id: quickEdge
+            anchors.bottom: parent.bottom
+            anchors.right: parent.right
+            width: Math.min(152, parent.width / 4)
+            height: 4
+            available: root.edgesEnabled
+            onEntered: root.openMenu("quicksettings", true)
+        }
+
+        EdgeTrigger {
+            id: navbarEdge
+            anchors.top: parent.top
+            anchors.right: parent.right
+            width: Math.min(96, parent.width / 5)
+            height: 4
+            available: root.edgesEnabled
+            onEntered: root.openMenu("navbar", true)
+        }
+
+        EdgeTrigger {
+            id: dashboardEdge
+            anchors.top: parent.top
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: Math.min(200, parent.width / 3)
+            height: 4
+            available: root.edgesEnabled
+            onEntered: root.openMenu("dashboard", true)
+        }
+
+        EdgeTrigger {
+            id: levelsEdge
+            anchors.right: parent.right
+            anchors.verticalCenter: edgeLevels.verticalCenter
+            width: 4
+            height: Math.min(172, parent.height / 3)
+            available: root.edgesEnabled
+            onEntered: root.openMenu("edgelevels", true)
+        }
     }
 
     QtObject {

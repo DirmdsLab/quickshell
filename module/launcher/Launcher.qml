@@ -35,6 +35,8 @@ Item {
     property string bootNextOperation: ""
     property string bootNextScriptPath: Quickshell.shellDir + "/scripts/os/bootnext.sh"
 
+    property bool selectionResetPending: false
+
     property bool commandMode: search.text.trim().startsWith(">")
 
     // "!" lists the current system tray apps.
@@ -48,6 +50,42 @@ Item {
         return (root.commandMode || root.trayMode)
             ? text.slice(1).trim().toLowerCase()
             : text.toLowerCase()
+    }
+
+    // Keep the original DesktopEntry objects and their sort order. Building
+    // the search strings once avoids sorting/normalizing every app per key.
+    readonly property var applicationSearchIndex: {
+        const applications = [
+            ...DesktopEntries.applications.values
+        ].filter(function(application) {
+            return application.name && !application.noDisplay
+        }).sort(function(left, right) {
+            return left.name.localeCompare(right.name)
+        })
+
+        return applications.map(function(application) {
+            return {
+                entry: application,
+                searchableText: [
+                    application.name,
+                    application.genericName,
+                    application.comment,
+                    application.id,
+                    application.execString,
+                    ...(application.keywords || []),
+                    ...(application.categories || [])
+                ].join(" ").toLowerCase()
+            }
+        })
+    }
+
+    function searchApplications(query) {
+        const terms = query.length > 0 ? query.split(/\s+/) : []
+        return applicationSearchIndex.filter(function(item) {
+            return terms.every(function(term) {
+                return item.searchableText.includes(term)
+            })
+        }).map(function(item) { return item.entry })
     }
 
     signal settingsRequested()
@@ -199,6 +237,7 @@ Item {
     }
 
     function hide() {
+        appList.clearPointerSelection()
         root.open = false
         search.focus = false
     }
@@ -215,32 +254,60 @@ Item {
             search.forceActiveFocus()
     }
 
+    function queueSelectionReset() {
+        selectionResetPending = true
+        Qt.callLater(root.resetSelection)
+    }
+
+    function resetSelection() {
+        if (!selectionResetPending)
+            return
+        selectionResetPending = false
+        appList.clearPointerSelection()
+        appList.cancelFlick()
+        appList.forceLayout()
+        const firstIndex = appList.count > 0 ? 0 : -1
+        if (appList.currentIndex !== firstIndex)
+            appList.currentIndex = firstIndex
+        // A filtered list already at its beginning should not jump or reset
+        // its view transitions just because another character was entered.
+        if (appList.count > 0 && Math.abs(appList.contentY - appList.originY) > 0.5)
+            appList.positionViewAtBeginning()
+    }
+
     function moveSelection(direction) {
+        root.resetSelection()
         if (appList.count <= 0 || root.showingTrayMenu)
             return
 
-        if (appList.currentIndex < 0) {
-            appList.currentIndex = direction > 0
-                ? 0
-                : appList.count - 1
-        } else {
-            appList.currentIndex =
-                (appList.currentIndex + direction + appList.count)
-                % appList.count
+        selectionPointer.rememberPosition()
+        const baseIndex = appList.effectiveIndex >= 0 ? appList.effectiveIndex : appList.currentIndex
+        if (appList.moving)
+            appList.cancelFlick()
+        // Only a keyboard action is allowed to move the native highlight.
+        // Rebase it on the hovered row before restoring the animated duration.
+        if (appList.pointerMode && baseIndex >= 0) {
+            appList.rebasingKeyboard = true
+            appList.currentIndex = baseIndex
+            appList.rebasingKeyboard = false
         }
+        appList.clearPointerSelection()
+        appList.currentIndex = baseIndex < 0
+            ? (direction > 0 ? 0 : appList.count - 1)
+            : (baseIndex + direction + appList.count) % appList.count
 
-        appList.positionViewAtIndex(
-            appList.currentIndex,
-            ListView.Contain
-        )
+        // ListView animates the highlight and scrolls it into view.
     }
 
     function launchSelected() {
+        root.resetSelection()
         if (appList.count <= 0 || root.showingTrayMenu)
             return
 
-        const selectedIndex = appList.currentIndex >= 0
-            ? appList.currentIndex
+        if (appList.pointerMode && appList.effectiveIndex < 0)
+            return
+        const selectedIndex = appList.effectiveIndex >= 0
+            ? appList.effectiveIndex
             : 0
 
         const entry = filteredEntries.values[selectedIndex]
@@ -340,10 +407,10 @@ Item {
     }
 
     function openSelectedTrayMenu() {
-        if (!root.trayMode || appList.currentIndex < 0 || root.showingTrayMenu)
+        if (!root.trayMode || appList.effectiveIndex < 0 || root.showingTrayMenu)
             return
 
-        const entry = filteredEntries.values[appList.currentIndex]
+        const entry = filteredEntries.values[appList.effectiveIndex]
 
         if (entry && entry.kind === "tray")
             root.openTrayMenu(entry.trayItem)
@@ -1121,6 +1188,7 @@ Item {
                 Connections {
                     target: Theme
                     function onSurfaceContainerChanged() { launcherBackgroundCanvas.requestPaint() }
+                    function onGlassProgressChanged() { launcherBackgroundCanvas.requestPaint() }
                 }
 
                 x: -launcherPanelBackground.sideCurve
@@ -1164,7 +1232,7 @@ Item {
                     )
                     context.closePath()
 
-                    context.fillStyle = Theme.surfaceContainer
+                    context.fillStyle = Theme.panelPaint(context, height)
                     context.fill()
                 }
             }
@@ -1201,18 +1269,7 @@ Item {
                 onTextChanged: {
                     root.closeTrayMenu()
 
-                    Qt.callLater(function() {
-                        appList.currentIndex = appList.count > 0
-                            ? 0
-                            : -1
-
-                        if (appList.count > 0) {
-                            appList.positionViewAtIndex(
-                                0,
-                                ListView.Beginning
-                            )
-                        }
-                    })
+                    root.queueSelectionReset()
                 }
 
                 Keys.priority: Keys.BeforeItem
@@ -1277,7 +1334,7 @@ Item {
 
                 Behavior on height {
                     NumberAnimation {
-                        duration: 220
+                        duration: 240
                         easing.type: Easing.OutCubic
                     }
                 }
@@ -1429,35 +1486,7 @@ Item {
                             })
                         }
 
-                        const applications = [
-                            ...DesktopEntries.applications.values
-                        ].filter(function(application) {
-                            return application.name
-                                && !application.noDisplay
-                        }).sort(function(left, right) {
-                            return left.name.localeCompare(right.name)
-                        })
-
-                        if (query.length === 0)
-                            return applications
-
-                        const terms = query.split(/\s+/)
-
-                        return applications.filter(function(application) {
-                            const searchableText = [
-                                application.name,
-                                application.genericName,
-                                application.comment,
-                                application.id,
-                                application.execString,
-                                ...(application.keywords || []),
-                                ...(application.categories || [])
-                            ].join(" ").toLowerCase()
-
-                            return terms.every(function(term) {
-                                return searchableText.includes(term)
-                            })
-                        })
+                        return root.searchApplications(query)
                     }
                 }
 
@@ -1471,20 +1500,241 @@ Item {
                     spacing: 6
                     clip: true
 
-                    visible: count > 0 && !root.showingTrayMenu
+                    visible: !root.showingTrayMenu
 
                     boundsBehavior: Flickable.StopAtBounds
 
+                    // Mouse selection is deliberately separate from currentIndex.
+                    // Updating currentIndex while a wheel moves the list makes the
+                    // native highlight scroll the viewport again (feedback loop).
+                    property bool pointerMode: false
+                    property bool rebasingKeyboard: false
+                    property int pointerIndex: -1
+                    property point pointerScenePosition: Qt.point(0, 0)
+                    property real pointerTargetY: NaN
+                    readonly property real pointerRowHeight: 58
+                    readonly property bool pointerScrollActive: moving || scrollQuiet.running || selectionWheel.active
+                    readonly property int effectiveIndex: pointerMode ? pointerIndex : currentIndex
+                    readonly property bool pointerAllowed: root.open && appList.visible && count > 0 && !root.selectionResetPending
+                        && root.transitionProgress >= 0.995
+
+                    function clearPointerSelection() {
+                        pointerSlide.stop()
+                        scrollQuiet.stop()
+                        pointerTargetY = NaN
+                        pointerMode = false
+                        pointerIndex = -1
+                    }
+
+                    // The space between delegates is part of the pointer hit
+                    // band: choose the nearest row instead of flashing to -1.
+                    function pointerRowAt(content) {
+                        const exact = indexAt(content.x, content.y)
+                        if (exact >= 0)
+                            return exact
+                        const halfGap = spacing / 2 + 0.5
+                        const before = indexAt(content.x, content.y - halfGap)
+                        const after = indexAt(content.x, content.y + halfGap)
+                        if (before >= 0 && after >= 0) {
+                            const previousRow = itemAtIndex(before)
+                            const nextRow = itemAtIndex(after)
+                            if (previousRow && nextRow)
+                                return content.y - (previousRow.y + previousRow.height) <= nextRow.y - content.y
+                                    ? before : after
+                        }
+                        // Do not extend the first/last hit band into blank space.
+                        if (before >= 0 && before < count - 1)
+                            return before
+                        if (after > 0)
+                            return after
+                        // indexAt only sees instantiated, visible delegates.
+                        // Fixed-height rows let us retain selection across a
+                        // temporarily missing delegate during a layout pass.
+                        const offset = content.y - originY
+                        const stride = pointerRowHeight + spacing
+                        const end = count * stride - spacing
+                        if (count > 0 && offset >= 0 && offset < end
+                                && content.x >= 0 && content.x < width)
+                            return Math.min(count - 1, Math.floor((offset + spacing / 2) / stride))
+                        return -1
+                    }
+
+                    function selectPointerAt(position, animate = true) {
+                        if (!pointerAllowed)
+                            return
+                        const local = mapFromItem(null, position.x, position.y)
+                        if (!contains(local))
+                            return
+                        pointerScenePosition = position
+                        updatePointerRow(animate, true)
+                    }
+
+                    function updatePointerRow(animate = true, takePointer = false) {
+                        if ((!pointerMode && !takePointer) || !pointerAllowed)
+                            return
+                        const local = mapFromItem(null, pointerScenePosition.x, pointerScenePosition.y)
+                        if (!contains(local))
+                            return
+                        const content = contentItem.mapFromItem(null, pointerScenePosition.x, pointerScenePosition.y)
+                        const nextIndex = pointerRowAt(content)
+                        const row = nextIndex >= 0 ? itemAtIndex(nextIndex) : null
+                        if (!row) {
+                            // During kinetic scroll delegates may be recycled
+                            // between layout passes. Keep the last real row for
+                            // that frame rather than flashing its opacity.
+                            if (nextIndex >= 0)
+                                return
+                            if (pointerMode) {
+                                pointerIndex = -1
+                                pointerTargetY = NaN
+                                pointerSlide.stop()
+                            }
+                            return
+                        }
+
+                        const entering = !pointerMode
+                        const targetY = row.y
+                        const scrolling = pointerScrollActive || !animate
+                        const targetChanged = entering || pointerIndex !== nextIndex
+                            || !Number.isFinite(pointerTargetY) || Math.abs(pointerTargetY - targetY) > 0.5
+                        // A running slow hover slide must be shortened once
+                        // scrolling begins, even when its target is unchanged.
+                        const shortenSlide = scrolling && pointerSlide.running && pointerSlide.duration > 70
+                        if (!targetChanged && !shortenSlide)
+                            return // Scroll updates never restart the same animation.
+
+                        if (entering && highlightItem)
+                            mouseHighlight.y = highlightItem.y
+                        else if (entering || !Number.isFinite(pointerTargetY))
+                            mouseHighlight.y = targetY
+                        pointerIndex = nextIndex
+                        pointerTargetY = targetY
+                        pointerMode = true
+
+                        pointerSlide.stop()
+                        const distance = targetY - mouseHighlight.y
+                        // At scroll speed, cap the visual lag to less than one
+                        // row, then ease the remainder. Normal hover keeps the
+                        // original 220 ms slide and keyboard is untouched.
+                        const maxTravel = scrolling ? pointerRowHeight * 0.45 : height
+                        if (Math.abs(distance) > maxTravel)
+                            mouseHighlight.y = scrolling ? targetY - Math.sign(distance) * maxTravel : targetY
+                        if (Math.abs(mouseHighlight.y - targetY) > 0.5) {
+                            pointerSlide.duration = scrolling ? 70 : 220
+                            pointerSlide.from = mouseHighlight.y
+                            pointerSlide.to = targetY
+                            pointerSlide.start()
+                        } else {
+                            mouseHighlight.y = targetY
+                        }
+                    }
+
+                    function updateAfterScroll() {
+                        updatePointerRow(false)
+                    }
+
+                    Timer {
+                        id: scrollQuiet
+                        interval: 90
+                        onTriggered: if (appList.pointerMode && selectionPointer.hovered)
+                            appList.updatePointerRow(false)
+                    }
+
+                    onContentYChanged: {
+                        if (pointerMode && (selectionPointer.hovered || selectionWheel.active)) {
+                            scrollQuiet.restart()
+                            Qt.callLater(appList.updateAfterScroll)
+                        }
+                    }
+                    onMovementEnded: {
+                        if (pointerMode && (selectionPointer.hovered || selectionWheel.active))
+                            Qt.callLater(appList.updateAfterScroll)
+                    }
+                    onPointerAllowedChanged: if (!pointerAllowed) clearPointerSelection()
+
+                    keyNavigationEnabled: false
                     highlightFollowsCurrentItem: true
-                    highlightMoveDuration: 180
+                    highlightMoveDuration: rebasingKeyboard ? 0 : 220
+                    highlightMoveVelocity: -1
                     highlightResizeDuration: 180
+                    highlightResizeVelocity: -1
+
+                    HoverHandler {
+                        id: selectionPointer
+                        parent: appList
+                        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                        enabled: root.open && appList.visible
+                        property bool positionKnown: false
+                        property point lastScenePosition: Qt.point(0, 0)
+
+                        function rememberPosition() {
+                            if (hovered) {
+                                lastScenePosition = point.scenePosition
+                                positionKnown = true
+                            }
+                        }
+
+                        onPointChanged: {
+                            const position = point.scenePosition
+                            const moved = positionKnown && (position.x !== lastScenePosition.x
+                                || position.y !== lastScenePosition.y)
+                            lastScenePosition = position
+                            positionKnown = true
+                            if (moved && hovered)
+                                appList.selectPointerAt(position)
+                        }
+                    }
+
+                    // Observe wheel/touchpad input even with a stationary cursor;
+                    // let the ListView (or tray icon) handle the actual scroll.
+                    WheelHandler {
+                        id: selectionWheel
+                        parent: appList
+                        target: null
+                        blocking: false
+                        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                        enabled: appList.pointerAllowed
+                        onWheel: event => {
+                            scrollQuiet.restart()
+                            appList.selectPointerAt(point.scenePosition, false)
+                            event.accepted = false
+                        }
+                    }
 
                     highlight: Rectangle {
+                        opacity: appList.pointerMode ? 0 : 1
                         radius: 18
                         color: Theme.secondaryContainer
                     }
 
+                    // One moving mouse highlight, independent of the native
+                    // keyboard highlight. Delegates stay transparent; there
+                    // is no competing per-row selection or auto-scroll.
+                    property Rectangle pointerHighlight: Rectangle {
+                        id: mouseHighlight
+                        parent: appList.contentItem
+                        z: 0
+                        x: 0
+                        width: appList.width
+                        height: 58
+                        radius: 18
+                        color: Theme.secondaryContainer
+                        opacity: appList.pointerMode && appList.pointerIndex >= 0 ? 1 : 0
+                    }
+
+                    property NumberAnimation pointerMovement: NumberAnimation {
+                        id: pointerSlide
+                        target: mouseHighlight
+                        property: "y"
+                        duration: 220
+                        easing.type: Easing.OutCubic
+                    }
+
                     onCountChanged: {
+                        if (pointerIndex >= count)
+                            pointerIndex = -1
+                        if (pointerMode)
+                            Qt.callLater(appList.updatePointerRow)
                         if (count === 0) {
                             currentIndex = -1
                         } else if (
@@ -1500,6 +1750,9 @@ Item {
 
                         required property var modelData
                         required property int index
+                        // Animate artwork/text only; row geometry and input
+                        // hit targets remain aligned with the ListView.
+                        property real resultOffset: 0
 
                         onModelDataChanged: {
                             appIcon.fallbackActive = false
@@ -1509,7 +1762,7 @@ Item {
                         width: appList.width
                         height: 58
 
-                        radius: 12
+                        radius: 18
 
                         color: "transparent"
 
@@ -1519,6 +1772,7 @@ Item {
                             anchors.leftMargin: 12
                             anchors.rightMargin: 12
 
+                            transform: Translate { y: appDelegate.resultOffset }
                             spacing: 12
 
 
@@ -1528,8 +1782,9 @@ Item {
                                 height: 42
                                 radius: 14
                                 anchors.verticalCenter: parent.verticalCenter
-                                color: appDelegate.ListView.isCurrentItem
+                                color: appList.effectiveIndex === appDelegate.index
                                     ? Theme.surfaceContainer : Theme.surfaceHigh
+                                Behavior on color { ColorAnimation { duration: appList.pointerMode && appList.pointerScrollActive ? 70 : 160; easing.type: Easing.OutCubic } }
 
                                 ThemedIcon {
                                     id: appIcon
@@ -1581,7 +1836,8 @@ Item {
 
                                     text: appDelegate.modelData.name
 
-                                    color: appDelegate.ListView.isCurrentItem ? Theme.secondaryContainerText : Theme.surfaceText
+                                    color: appList.effectiveIndex === appDelegate.index ? Theme.secondaryContainerText : Theme.surfaceText
+                                    Behavior on color { ColorAnimation { duration: appList.pointerMode && appList.pointerScrollActive ? 70 : 150; easing.type: Easing.OutCubic } }
                                     font.pixelSize: 15
                                     font.weight: Font.Medium
 
@@ -1597,8 +1853,9 @@ Item {
 
                                     color: appDelegate.modelData.isCurrent
                                         ? Theme.primary
-                                        : appDelegate.ListView.isCurrentItem
+                                        : appList.effectiveIndex === appDelegate.index
                                             ? Theme.secondaryContainerText : Theme.surfaceVariantText
+                                    Behavior on color { ColorAnimation { duration: appList.pointerMode && appList.pointerScrollActive ? 70 : 150; easing.type: Easing.OutCubic } }
                                     font.pixelSize: 12
 
                                     elide: Text.ElideRight
@@ -1615,12 +1872,12 @@ Item {
                             scrollGestureEnabled: false
                             cursorShape: Qt.PointingHandCursor
                             acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
-
-                            onEntered: {
-                                appList.currentIndex = appDelegate.index
-                            }
+                            // An outgoing row can remain visible briefly, but
+                            // it must never activate a removed search result.
+                            enabled: appDelegate.index >= 0 && appDelegate.index < appList.count
 
                             onClicked: mouse => {
+                                root.selectionResetPending = false
                                 appList.currentIndex = appDelegate.index
 
                                 const entry = appDelegate.modelData
@@ -1656,21 +1913,16 @@ Item {
                         ParallelAnimation {
                             NumberAnimation {
                                 property: "opacity"
-
                                 from: 0
                                 to: 1
-
-                                duration: 180
+                                duration: 190
                                 easing.type: Easing.OutCubic
                             }
-
                             NumberAnimation {
-                                property: "scale"
-
-                                from: 0.97
-                                to: 1
-
-                                duration: 220
+                                property: "resultOffset"
+                                from: 5
+                                to: 0
+                                duration: 230
                                 easing.type: Easing.OutCubic
                             }
                         }
@@ -1680,53 +1932,42 @@ Item {
                         ParallelAnimation {
                             NumberAnimation {
                                 property: "opacity"
-
                                 from: 0
                                 to: 1
-
-                                duration: 170
+                                duration: 180
                                 easing.type: Easing.OutCubic
                             }
-
                             NumberAnimation {
-                                property: "scale"
-
-                                from: 0.97
-                                to: 1
-
-                                duration: 200
+                                property: "resultOffset"
+                                from: 5
+                                to: 0
+                                duration: 230
                                 easing.type: Easing.OutCubic
                             }
                         }
                     }
 
                     remove: Transition {
-                        ParallelAnimation {
-                            NumberAnimation {
-                                property: "opacity"
+                        NumberAnimation {
+                            property: "opacity"
+                            to: 0
+                            duration: 100
+                            easing.type: Easing.OutCubic
+                        }
+                    }
 
-                                to: 0
-
-                                duration: 110
-                                easing.type: Easing.InCubic
-                            }
-
-                            NumberAnimation {
-                                property: "scale"
-
-                                to: 0.96
-
-                                duration: 110
-                                easing.type: Easing.InCubic
-                            }
+                    move: Transition {
+                        NumberAnimation {
+                            property: "y"
+                            duration: 240
+                            easing.type: Easing.OutCubic
                         }
                     }
 
                     displaced: Transition {
                         NumberAnimation {
-                            properties: "y"
-
-                            duration: 200
+                            property: "y"
+                            duration: 240
                             easing.type: Easing.OutCubic
                         }
                     }
@@ -1739,7 +1980,13 @@ Item {
                 Text {
                     anchors.fill: parent
 
-                    visible: appList.count === 0 && !root.showingTrayMenu
+                    // Fade the empty state instead of switching it abruptly
+                    // while the last result is still leaving the viewport.
+                    visible: !root.showingTrayMenu && opacity > 0
+                    opacity: appList.count === 0 && !root.showingTrayMenu ? 1 : 0
+                    Behavior on opacity {
+                        NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
+                    }
 
                     text: root.bootNextMode
                         ? (root.bootNextLoading

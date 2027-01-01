@@ -113,6 +113,7 @@ GridLayout {
         Layout.fillWidth: true
         Layout.minimumWidth: 0
         Layout.preferredWidth: 250
+        Layout.fillHeight: false
         Layout.alignment: Qt.AlignVCenter
         spacing: 5
 
@@ -163,6 +164,8 @@ GridLayout {
         Layout.fillWidth: true
         Layout.minimumWidth: 0
         Layout.preferredWidth: 360
+        Layout.fillHeight: false
+        Layout.alignment: Qt.AlignVCenter
         spacing: 5
 
         CalendarCard {

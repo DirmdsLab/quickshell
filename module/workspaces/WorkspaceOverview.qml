@@ -26,7 +26,9 @@ FocusScope {
     readonly property real backdropOpacity: Preferences.workspaceOpacity / 100
     readonly property color backdropColor: {
         const index = Math.max(0, Preferences.workspaceBlues.indexOf(Preferences.workspaceBlue))
-        return (Theme.dark ? ["#165278", "#173C78", "#26377D", "#16439A"] : ["#86C9EF", "#7CAFFF", "#9FAEFB", "#78A6FF"])[index]
+        const base = Theme.modeColor(["#86C9EF", "#7CAFFF", "#9FAEFB", "#78A6FF"][index],
+            ["#165278", "#173C78", "#26377D", "#16439A"][index])
+        return Theme.glassColor(base, 0.25, 1)
     }
     readonly property real contentFade: Math.max(0, Math.min(1, progress / 0.3))
     readonly property real pageMargin: Math.min(80, Math.max(18, width * 0.055))

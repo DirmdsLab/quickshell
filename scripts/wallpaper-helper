@@ -213,6 +213,9 @@ focus_state() {
         {
             socket: $socket,
             paused: $paused,
+            workspaceKey: ([$monitor.name, ($workspace | tostring), $special] | @json),
+            # Preserve the immediate pause for the reserved lockscreen and special workspaces.
+            immediatePause: ($workspace == 21 or $special != ""),
             # Workspace 21 is reserved for the Hyprlock video and Kitty layers.
             # Layer-shell panels can clear activewindow even while tiled apps remain visible.
             # Use workspace clients, not keyboard focus, to keep the same overlay.

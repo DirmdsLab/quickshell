@@ -5,13 +5,40 @@ import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Wayland
 import "../../core"
+import "../../ui"
 
 Scope {
     id: root
 
     // Only the actual wallpaper and playlist video drive clock replays.
     property string wallpaperPreview: ""
+    property string wallpaperKind: ""
+    property string wallpaperOutput: ""
     property bool wallpaperChanging: false
+    property bool screenshotSuspended: false
+    property string wallpaperModeHint: ""
+    property string wallpaperModeHintOutput: ""
+    property bool wallpaperModeHintVisible: false
+
+    function showWallpaperModeHint(mode, outputName) {
+        wallpaperModeHint = mode
+        wallpaperModeHintOutput = outputName
+        wallpaperModeHintVisible = true
+        modeHintTimeout.restart()
+    }
+
+    onWallpaperChangingChanged: {
+        if (wallpaperChanging) {
+            modeHintTimeout.stop()
+            wallpaperModeHintVisible = false
+        }
+    }
+
+    Timer {
+        id: modeHintTimeout
+        interval: 2000
+        onTriggered: root.wallpaperModeHintVisible = false
+    }
     readonly property string wallpaperKey: JSON.stringify([Preferences.wallpaperActivePath, wallpaperPreview])
 
     signal settingsRequested()
@@ -103,7 +130,7 @@ Scope {
             readonly property bool clockActive: Preferences.desktopWidgetsVisible && clockConditionVisible
                 && !root.wallpaperChanging
             property string displayedWallpaperKey: ""
-            readonly property bool clockInteractive: clockActive && !revealAnimation.running && reveal === 1
+            readonly property bool clockInteractive: !root.screenshotSuspended && clockActive && !revealAnimation.running && reveal === 1
             readonly property var layout: previewLayout ?? settings.layouts?.[modelData.name] ?? {}
             property var previewLayout: null
             property string editMode: ""
@@ -240,6 +267,13 @@ Scope {
 
             Connections {
                 target: root
+                function onScreenshotSuspendedChanged() {
+                    if (root.screenshotSuspended) {
+                        window.dismissContextMenu()
+                        desktopSelection.reset()
+                        window.finishEdit(false)
+                    }
+                }
                 function onWallpaperKeyChanged() {
                     if (window.clockActive)
                         Qt.callLater(window.syncClockVisibility)
@@ -279,17 +313,47 @@ Scope {
                 }
             }
 
+            Rectangle {
+                id: wallpaperModeIndicator
+                anchors.left: parent.left
+                anchors.top: parent.top
+                anchors.margins: 12
+                width: 32
+                height: 32
+                radius: 11
+                z: 1
+                readonly property bool isLive: root.wallpaperModeHint === "live"
+                readonly property bool shown: root.wallpaperModeHintVisible
+                    && window.desktopVisible && window.workspace?.id !== 21
+                    && !root.wallpaperChanging && !Preferences.overlaysPaused
+                    && root.wallpaperModeHintOutput === window.modelData.name
+                    && (isLive ? (root.wallpaperKind === "video" || root.wallpaperKind === "playlist")
+                        : root.wallpaperKind === "image")
+                opacity: shown ? 0.85 : 0
+                visible: opacity > 0
+                Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                color: "transparent"
+                Accessible.name: isLive ? "Live wallpaper" : "Image wallpaper"
+                MaterialIcon {
+                    anchors.centerIn: parent
+                    glyph: wallpaperModeIndicator.isLive ? "wallpaper-live" : "wallpaper-image"
+                    tint: Theme.surfaceText
+                    size: 18
+                }
+            }
+
             DesktopSelection {
                 id: desktopSelection
 
                 anchors.fill: parent
-                enabled: Preferences.desktopSelectionEnabled && !desktopMenu.open && !window.menuOpen
+                enabled: !root.screenshotSuspended && Preferences.desktopSelectionEnabled && !desktopMenu.open && !window.menuOpen
                 selectionColor: Preferences.desktopSelectionColor
             }
 
             MouseArea {
                 id: desktopMouse
                 anchors.fill: parent
+                enabled: !root.screenshotSuspended
                 acceptedButtons: window.menuOpen ? (Qt.LeftButton | Qt.RightButton) : Qt.RightButton
                 onPressed: mouse => {
                     if (menu.visible && menu.contains(menu.mapFromItem(desktopMouse, mouse.x, mouse.y)))

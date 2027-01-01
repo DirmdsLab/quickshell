@@ -1,5 +1,5 @@
 {
-  "mode": "dark",
+  "mode": "glass",
   "edgeHover": true,
   "compizEnabled": true,
   "compizElasticity": 10,
@@ -62,5 +62,14 @@
   },
   "desktopSelectionEnabled": true,
   "desktopSelectionColor": "#ffffff",
-  "desktopClockVisibilityMode": "no-tiled"
+  "desktopClockVisibilityMode": "no-tiled",
+  "virtualKeyboardPosition": {
+    "x": 0.5646004277234636,
+    "y": 0.7743305217551623
+  },
+  "virtualKeyboardBubblePosition": {
+    "x": 0.03756905843275488,
+    "y": 0.9962610495517928
+  },
+  "virtualKeyboardLayout": "docked"
 }

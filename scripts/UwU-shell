@@ -11,7 +11,7 @@ usage() {
     printf '       %s [-p CONFIG] --dmenu [OPTIONS]\n' "$name"
     printf '       %s [-p CONFIG] --show {dmenu|run|drun|run,drun} [OPTIONS]\n' "$name"
     printf 'Panels (default action: toggle): launcher, clipboard, quicksettings,\n'
-    printf '                                navbar, dashboard, edgelevels, settings, workspaces, wallpaper\n'
+    printf '                                navbar, dashboard, edgelevels, settings, workspaces, wallpaper, keyboard\n'
     printf 'Controls (action required): appearance, controls, notifications\n'
 }
 
@@ -77,7 +77,7 @@ case "$target" in
             *) fail "Unknown $target action: $1" ;;
         esac
         ;;
-    launcher|clipboard|quicksettings|navbar|dashboard|edgelevels|settings|workspaces|wallpaper)
+    launcher|clipboard|quicksettings|navbar|dashboard|edgelevels|settings|workspaces|wallpaper|keyboard)
         default_action=toggle
         ;;
     appearance|controls|notifications) ;;

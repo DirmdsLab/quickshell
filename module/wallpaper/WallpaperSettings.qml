@@ -479,7 +479,7 @@ ColumnLayout {
     SettingRow {
         Layout.fillWidth: true
         label: "Focus wallpaper overlay"
-        detail: "Show the selected PNG and pause video while a window has focus in a workspace with tiled windows."
+        detail: "Show a PNG after the focus delay. Pause live wallpaper only when the PNG is ready."
 
         Switch {
             Accessible.name: "Focus wallpaper overlay"
@@ -492,6 +492,22 @@ ColumnLayout {
                     Preferences.apply("wallpaperFocusOverlayPath", root.pngChoices[0].path)
                 Preferences.apply("wallpaperFocusOverlayEnabled", checked)
             }
+        }
+    }
+
+    SettingRow {
+        Layout.fillWidth: true
+        label: "Focus overlay delay"
+        detail: "Seconds with a tiled window before showing the overlay. 0 = instant."
+
+        ClockNumber {
+            Accessible.name: "Focus overlay delay in seconds"
+            enabled: Preferences.wallpaperFocusOverlayEnabled
+            from: 0
+            to: 60
+            stepSize: 1
+            value: Preferences.wallpaperFocusOverlayDelaySeconds
+            onValueModified: Preferences.apply("wallpaperFocusOverlayDelaySeconds", value)
         }
     }
 

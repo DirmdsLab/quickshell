@@ -55,6 +55,8 @@ FocusScope {
             Connections {
                 target: Theme
                 function onSurfaceContainerChanged() { background.requestPaint() }
+                function onGlassProgressChanged() { background.requestPaint() }
+                function onOutlineVariantChanged() { background.requestPaint() }
             }
 
             Connections {
@@ -99,7 +101,7 @@ FocusScope {
                 if (!root.centeredOnEdge)
                     context.lineTo(right + 2, -2)
                 context.closePath()
-                context.fillStyle = Theme.surfaceContainer
+                context.fillStyle = Theme.panelPaint(context, height)
                 context.fill()
 
                 if (root.outlineFrame) {

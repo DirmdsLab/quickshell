@@ -9,10 +9,15 @@ Item {
     visible: false
 
     property string mode: "dark"
+    // Normalized position relative to the available screen area.
+    property var virtualKeyboardPosition: ({ x: 0.5, y: 1 })
+    property var virtualKeyboardBubblePosition: ({ x: 1, y: 1 })
+    property string virtualKeyboardLayout: "floating"
     property bool wallpaperThemeEnabled: true
     property bool wallpaperFocusOverlayEnabled: false
     property string wallpaperFocusOverlayPath: ""
     property bool wallpaperFocusOverlayRandom: false
+    property int wallpaperFocusOverlayDelaySeconds: 5
     property string wallpaperStartupPath: ""
     property string wallpaperFallbackPath: ""
     readonly property var wallpaperTransitionModes: ["overlay", "custom", "solid", "off"]
@@ -113,7 +118,8 @@ Item {
     readonly property string wallpaperConfigPath: Quickshell.shellPath("user-data/wallpaper.json")
     readonly property var wallpaperConfigKeys: [
         "wallpaperThemeEnabled", "wallpaperFocusOverlayEnabled", "wallpaperFocusOverlayPath",
-        "wallpaperFocusOverlayRandom", "wallpaperStartupPath", "wallpaperFallbackPath",
+        "wallpaperFocusOverlayRandom", "wallpaperFocusOverlayDelaySeconds",
+        "wallpaperStartupPath", "wallpaperFallbackPath",
         "wallpaperTransitionMode", "wallpaperTransitionImage", "wallpaperModifiedFirst",
         "wallpaperColorEnabled", "wallpaperGlobalSaturation", "wallpaperSaturation", "wallpaperClockProfiles"
     ]
@@ -137,6 +143,11 @@ Item {
         if (key === "desktopAudioBars") {
             updateDesktopAudioBars(value)
             return
+        }
+        if (key === "wallpaperFocusOverlayDelaySeconds") {
+            if (!Number.isFinite(value))
+                return
+            value = Math.max(0, Math.min(60, Math.round(value)))
         }
         root[key] = value
         if (wallpaperConfigKeys.includes(key))
@@ -290,6 +301,9 @@ Item {
         savePending = false
         const next = Object.assign({}, storedConfig, {
             mode: mode,
+            virtualKeyboardPosition: virtualKeyboardPosition,
+            virtualKeyboardBubblePosition: virtualKeyboardBubblePosition,
+            virtualKeyboardLayout: virtualKeyboardLayout,
             edgeHover: edgeHover,
             compizEnabled: compizEnabled,
             compizElasticity: compizElasticity,
@@ -572,6 +586,8 @@ Item {
             wallpaperFocusOverlayPath = saved.wallpaperFocusOverlayPath
         if (typeof saved.wallpaperFocusOverlayRandom === "boolean")
             wallpaperFocusOverlayRandom = saved.wallpaperFocusOverlayRandom
+        if (Number.isFinite(saved.wallpaperFocusOverlayDelaySeconds))
+            wallpaperFocusOverlayDelaySeconds = Math.max(0, Math.min(60, Math.round(saved.wallpaperFocusOverlayDelaySeconds)))
         if (typeof saved.wallpaperStartupPath === "string")
             wallpaperStartupPath = saved.wallpaperStartupPath
         if (typeof saved.wallpaperFallbackPath === "string")
@@ -632,7 +648,22 @@ Item {
             if (!saved || typeof saved !== "object" || Array.isArray(saved))
                 throw new Error("Expected a JSON object.")
             storedConfig = saved
-            mode = saved.mode === "light" ? "light" : "dark"
+            mode = ["dark", "light", "glass"].includes(saved.mode) ? saved.mode : "dark"
+            if (saved.virtualKeyboardPosition && Number.isFinite(saved.virtualKeyboardPosition.x)
+                    && Number.isFinite(saved.virtualKeyboardPosition.y)) {
+                virtualKeyboardPosition = {
+                    x: Math.max(0, Math.min(1, saved.virtualKeyboardPosition.x)),
+                    y: Math.max(0, Math.min(1, saved.virtualKeyboardPosition.y))
+                }
+            }
+            virtualKeyboardLayout = saved.virtualKeyboardLayout === "docked" ? "docked" : "floating"
+            if (saved.virtualKeyboardBubblePosition && Number.isFinite(saved.virtualKeyboardBubblePosition.x)
+                    && Number.isFinite(saved.virtualKeyboardBubblePosition.y)) {
+                virtualKeyboardBubblePosition = {
+                    x: Math.max(0, Math.min(1, saved.virtualKeyboardBubblePosition.x)),
+                    y: Math.max(0, Math.min(1, saved.virtualKeyboardBubblePosition.y))
+                }
+            }
             if (typeof saved.edgeHover === "boolean")
                 edgeHover = saved.edgeHover
             if (typeof saved.compizEnabled === "boolean")

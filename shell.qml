@@ -19,6 +19,22 @@ ShellRoot {
     id: root
 
     property var activeOverlay: null
+    readonly property bool screenshotActive: screenshotEffects.item?.sessionActive === true
+    readonly property bool virtualKeyboardOpen: keyboardLoader.item?.opened === true
+
+    onScreenshotActiveChanged: {
+        if (!screenshotActive)
+            return
+        root.finishWorkspaceDrag(false)
+        desktopWidgets.dismissContextMenus()
+        dmenuRequests.cancel()
+    }
+    property string themeRevealPhase: "idle"
+    property string themePendingMode: ""
+    property var themeRevealTargets: []
+    property int themeCapturePending: 0
+    property int themeCaptureSerial: 0
+    property var queuedThemeRequest: null
     property var toastScreen: null
     property string draggedWindow: ""
     property point dragPosition
@@ -81,6 +97,10 @@ ShellRoot {
                 wallpapers.move(event.data === "uwu-wallpaper-next" ? 1 : -1)
                 return
             }
+            if (event.data === "uwu-wallpaper-live" || event.data === "uwu-wallpaper-image") {
+                wallpapers.switchMode(event.data === "uwu-wallpaper-live" ? "live" : "image", true)
+                return
+            }
             if (!event.data.startsWith("uwu-workspace-drag,"))
                 return
 
@@ -125,14 +145,13 @@ ShellRoot {
         if (root.activeOverlay !== window && root.activeOverlay?.hasActiveInteraction)
             root.activeOverlay.dismissPanels()
         root.activeOverlay = window
-        settingsWindow.hide()
     }
 
     Settings {
         id: settingsWindow
         notificationCenter: notifications
+        onThemeRequested: (mode, origin) => root.requestTheme(mode, settingsWindow, origin, true)
         onLauncherRequested: {
-            hide()
             if (root.commandOverlay)
                 root.commandOverlay.openMenu("launcher", false)
         }
@@ -144,7 +163,10 @@ ShellRoot {
 
     DesktopWidgets {
         id: desktopWidgets
+        screenshotSuspended: root.screenshotActive
         wallpaperPreview: wallpapers.activePreview
+        wallpaperKind: wallpapers.activeKind
+        wallpaperOutput: wallpapers.output
         wallpaperChanging: wallpapers.busy || lockscreenTransition.item?.transitioning === true
         onSettingsRequested: root.openSettings("desktopwidgets")
         onWorkspacesRequested: screen => root.overlayForScreen(screen)?.openMenu("workspaces", false)
@@ -195,6 +217,7 @@ ShellRoot {
 
     WallpaperController {
         id: wallpapers
+        onShortcutModeConfirmed: (mode, outputName) => desktopWidgets.showWallpaperModeHint(mode, outputName)
         shellInteracting: settingsWindow.open || desktopWidgets.contextMenuOpen
             || root.activeOverlay?.hasActiveInteraction === true
     }
@@ -205,13 +228,200 @@ ShellRoot {
         value: wallpapers.activePath
     }
 
-    // Load the lock-only visual component on demand so normal shell startup
-    // does not depend on it. The workspace wallpaper controller is untouched.
+    // The on-demand iris renderer is reserved for lockscreen transitions.
     Loader {
         id: lockscreenTransition
         active: false
         asynchronous: false
         source: "module/wallpaper/LockscreenTransition.qml"
+    }
+
+    // Keep a new optional panel isolated from the shell's startup graph.
+    Loader {
+        id: keyboardLoader
+        active: false
+        asynchronous: false
+        source: "module/keyboard/VirtualKeyboard.qml"
+        onLoaded: {
+            item.suspended = Qt.binding(() => root.screenshotActive || Preferences.overlaysPaused
+                || lockscreenTransition.item?.transitioning === true)
+        }
+    }
+
+    function openVirtualKeyboard(screen) {
+        if (root.screenshotActive || Preferences.overlaysPaused)
+            return
+        const destination = screen || root.preferredOverlay?.screen || Quickshell.screens[0]
+        if (!destination)
+            return
+        // Release any exclusive panel focus before keyboard input. The new
+        // layer never requests keyboard focus, so normal clients can type.
+        for (const overlay of overlays.instances) {
+            if (overlay.hasActiveInteraction)
+                overlay.dismissPanels()
+        }
+        keyboardLoader.active = true
+        if (keyboardLoader.item)
+            keyboardLoader.item.openOn(destination)
+        else
+            console.warn("Virtual keyboard could not be loaded.")
+    }
+
+    function toggleVirtualKeyboard(screen) {
+        if (root.virtualKeyboardOpen)
+            keyboardLoader.item.close()
+        else
+            root.openVirtualKeyboard(screen)
+    }
+
+    IpcHandler {
+        target: "keyboard"
+        function toggle(): void { root.toggleVirtualKeyboard(null) }
+        function open(): void { root.openVirtualKeyboard(null) }
+        function close(): void { keyboardLoader.item?.close() }
+    }
+
+    // Load screenshot effects only on request. A selector failure must not
+    // prevent the normal shell, wallpaper or its other overlays from loading.
+    Loader {
+        id: screenshotEffects
+        active: false
+        asynchronous: false
+        source: "module/screenshot/ScreenshotEffects.qml"
+    }
+
+    IpcHandler {
+        target: "screenshot"
+        function prepare(token: string): string {
+            if (!/^uwu-ss-[a-zA-Z0-9-]+$/.test(token))
+                return "unavailable"
+            screenshotEffects.active = true
+            return screenshotEffects.item ? screenshotEffects.item.prepare(token) : "unavailable"
+        }
+        function beginFrozen(token: string, snapshot: string, blurred: string): string {
+            return screenshotEffects.item ? screenshotEffects.item.beginFrozen(token, snapshot, blurred) : "unavailable"
+        }
+        function cancel(token: string): void {
+            screenshotEffects.item?.abort(token)
+        }
+        function edgeSweep(): bool {
+            screenshotEffects.active = true
+            return screenshotEffects.item?.edgeSweep() === true
+        }
+    }
+
+    function themeExtent(point, bounds) {
+        let radius = 1
+        for (const rect of bounds) {
+            radius = Math.max(radius, Math.hypot(
+                Math.max(Math.abs(point.x - rect.x), Math.abs(point.x - rect.x - rect.width)),
+                Math.max(Math.abs(point.y - rect.y), Math.abs(point.y - rect.y - rect.height))))
+        }
+        return radius + 3
+    }
+
+    function toggleShellTheme(overlay, origin) {
+        const mode = queuedThemeRequest?.mode || themePendingMode || Preferences.mode
+        requestTheme(Theme.cycleMode(mode), overlay, origin, false)
+    }
+
+    function requestTheme(mode, source, origin, settingsOnly) {
+        if (!["dark", "light", "glass"].includes(mode))
+            return
+        if (themeRevealPhase !== "idle") {
+            // Serialize quick repeated clicks instead of stacking stale snapshots.
+            queuedThemeRequest = { mode: mode, source: source, origin: origin, settingsOnly: settingsOnly }
+            return
+        }
+        if (mode === Preferences.mode)
+            return
+        const targets = []
+        if (source && settingsOnly && source.open && !source.minimized) {
+            const view = source.themeRevealController
+            targets.push({ view: view, origin: origin, bounds: [Qt.rect(0, 0, view.width, view.height)] })
+        } else if (source && !settingsOnly && source.modelData) {
+            // All currently visible panels share one physical circle. Transparent
+            // space between the panels is never painted by the transition.
+            const world = Qt.point(origin.x + source.modelData.x, origin.y + source.modelData.y)
+            for (const overlay of overlays.instances) {
+                const bounds = overlay.themeRevealBounds()
+                if (!overlay.visible || bounds.length === 0)
+                    continue
+                targets.push({ view: overlay.themeRevealController, bounds: bounds,
+                    origin: Qt.point(world.x - overlay.modelData.x, world.y - overlay.modelData.y) })
+            }
+        }
+        if (targets.length === 0) {
+            Preferences.apply("mode", mode)
+            return
+        }
+
+        const serial = ++themeCaptureSerial
+        const extent = Math.max(...targets.map(target => themeExtent(target.origin, target.bounds)))
+        themePendingMode = mode
+        themeRevealTargets = targets.map(target => target.view)
+        themeCapturePending = targets.length
+        themeRevealPhase = "capturing"
+        themeCaptureTimeout.restart()
+        for (const target of targets) {
+            const complete = () => root.themeCaptureCompleted(serial)
+            if (!target.view.prepare(target.origin, extent, complete))
+                complete()
+        }
+    }
+
+    function themeCaptureCompleted(serial) {
+        if (themeRevealPhase !== "capturing" || themeCaptureSerial !== serial)
+            return
+        if (--themeCapturePending <= 0)
+            finishThemeCapture()
+    }
+
+    function finishThemeCapture() {
+        if (themeRevealPhase !== "capturing")
+            return
+        themeCaptureTimeout.stop()
+        themeRevealPhase = "playing"
+        const ready = themeRevealTargets.filter(view => view && view.prepared)
+        Theme.revealActive = ready.length > 0
+        for (const view of themeRevealTargets) {
+            if (view?.prepared)
+                view.start()
+            else
+                view?.cancel()
+        }
+        // Only the existing preference changes, never a wallpaper/lockscreen IPC.
+        Preferences.apply("mode", themePendingMode)
+        if (ready.length > 0)
+            themeRevealTimeout.restart()
+        else
+            finishThemeReveal()
+    }
+
+    function finishThemeReveal() {
+        themeRevealTimeout.stop()
+        for (const view of themeRevealTargets)
+            view?.cancel()
+        themeRevealTargets = []
+        Theme.revealActive = false
+        themeRevealPhase = "idle"
+        themePendingMode = ""
+        const next = queuedThemeRequest
+        queuedThemeRequest = null
+        if (next)
+            Qt.callLater(() => root.requestTheme(next.mode, next.source, next.origin, next.settingsOnly))
+    }
+
+    Timer {
+        id: themeCaptureTimeout
+        interval: 550
+        onTriggered: root.finishThemeCapture()
+    }
+
+    Timer {
+        id: themeRevealTimeout
+        interval: 550
+        onTriggered: root.finishThemeReveal()
     }
 
     IpcHandler {
@@ -248,6 +458,8 @@ ShellRoot {
         function sync(): void { wallpapers.refreshFocus() }
         function next(): void { wallpapers.move(1) }
         function previous(): void { wallpapers.move(-1) }
+        function live(): void { wallpapers.switchMode("live") }
+        function image(): void { wallpapers.switchMode("image") }
     }
 
     DmenuIpc {
@@ -268,7 +480,7 @@ ShellRoot {
 
     IpcHandler {
         target: "settings"
-        function toggle(): void { settingsWindow.visible ? settingsWindow.hide() : root.openSettings("") }
+        function toggle(): void { root.openSettings("") }
         function open(): void { root.openSettings("") }
         function close(): void { settingsWindow.hide() }
         function focus(): void { settingsWindow.focusSearch() }
@@ -325,12 +537,15 @@ ShellRoot {
 
         DesktopOverlay {
             id: overlay
+            screenshotSuspended: root.screenshotActive
+            virtualKeyboardOpen: root.virtualKeyboardOpen
             wallpaperController: wallpapers
-            settingsOpen: settingsWindow.open
             notificationCenter: notifications
             notificationHovered: toastIsland.toastHovered && toastIsland.notificationScreen?.name === overlay.screen?.name
             onActivated: panelName => root.activate(overlay, panelName)
             onSettingsRequested: page => root.openSettings(page)
+            onThemeRequested: origin => root.toggleShellTheme(overlay, origin)
+            onVirtualKeyboardRequested: root.toggleVirtualKeyboard(overlay.screen)
             onLyricsRequested: (selectedSource, currentSource) => lyricsWindow.openFor(selectedSource, currentSource)
         }
     }
