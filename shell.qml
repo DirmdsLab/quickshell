@@ -187,6 +187,7 @@ ShellRoot {
     DmenuIpc {
         id: dmenuRequests
         overlay: root.preferredOverlay || null
+        monitorOverlays: overlays.instances
     }
 
     QuickSettingsIpc {

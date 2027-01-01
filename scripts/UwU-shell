@@ -8,7 +8,8 @@ usage() {
     printf '       %s [-p CONFIG] overlays [toggle|disable|enable]\n' "$name"
     printf '       %s [-p CONFIG] widgets [toggle|show|hide]\n' "$name"
     printf '       %s [-p CONFIG] audiobars [toggle|show|hide]\n' "$name"
-    printf '       %s [-p CONFIG] --dmenu [-p PROMPT] [--no-custom]\n' "$name"
+    printf '       %s [-p CONFIG] --dmenu [OPTIONS]\n' "$name"
+    printf '       %s [-p CONFIG] --show {dmenu|run|drun|run,drun} [OPTIONS]\n' "$name"
     printf 'Panels (default action: toggle): launcher, clipboard, quicksettings,\n'
     printf '                                navbar, dashboard, edgelevels, settings, workspaces\n'
     printf 'Controls (action required): appearance, controls, notifications\n'
@@ -50,7 +51,10 @@ fi
 
 default_action=
 case "$target" in
-    --dmenu|dmenu)
+    dmenu|-*)
+        if [[ "$target" != dmenu ]]; then
+            set -- "$target" "$@"
+        fi
         if [[ -n "$config" ]]; then
             set -- --config "$config" "$@"
         fi

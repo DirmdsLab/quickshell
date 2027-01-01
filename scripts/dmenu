@@ -3,7 +3,27 @@
 set -euo pipefail
 
 usage() {
-    printf 'Usage: %s [--config PATH] [-p PROMPT] [--no-custom]\n' "${0##*/}"
+    cat <<'USAGE'
+Usage: UwU-shell --dmenu [OPTIONS]
+       UwU-shell --show {dmenu|run|drun|run,drun|drun,run} [OPTIONS]
+  -p, --prompt TEXT          Set the prompt
+  -E, --no-custom-entry     Only accept a listed entry (--no-custom also works)
+  -e, --exec-search         Enter accepts the typed text in dmenu and run
+  -i, --insensitive         Match without case sensitivity (the default)
+  -M, --matching MODE       contains, strict-contains, multi-contains, or fuzzy
+  -Q, --search TEXT         Start with this search
+  -O, --sort-order ORDER    default or alphabetical
+  -P, --password [CHAR]     Mask dmenu input (defaults to *)
+  -W, --width SIZE          Panel width in pixels or percent
+  -H, --height SIZE         Panel height in pixels or percent
+  -L, --lines COUNT         Limit visible rows when height is automatic
+  -o, --monitor NAME        Open on this output
+  -b, --hide-scroll         Hide the scrollbar
+  -j, --hide-search         Hide the search field
+  -I, --allow-images        Display application icons in drun
+  -k, --cache-file /dev/null
+                            Disable caching (UwU-shell already runs without a cache)
+USAGE
 }
 
 fail() {
@@ -12,33 +32,132 @@ fail() {
 }
 
 config=
-prompt="Select an option"
+mode=dmenu
+prompt=
+prompt_set=false
 allow_custom=true
+exec_search=false
+matching=multi-contains
+search=
+sort_order=default
+password=
+width=
+height=
+lines=
+monitor=
+hide_scroll=false
+hide_search=false
+show_icons=false
 
 while (( $# )); do
-    case "$1" in
-        --config|-p|--prompt)
-            (( $# >= 2 )) || fail "Missing value for $1."
-            if [[ "$1" == --config ]]; then
-                config="$2"
-            else
-                prompt="$2"
+    option=$1
+    shift
+    value=
+    has_value=false
+    if [[ "$option" == --*=* ]]; then
+        value=${option#*=}
+        option=${option%%=*}
+        has_value=true
+    fi
+
+    case "$option" in
+        --config|-S|--show|-p|--prompt|-M|--matching|-Q|--search|-O|--sort-order|\
+        -W|--width|-H|--height|-L|--lines|-o|--monitor|-k|--cache-file)
+            if ! "$has_value"; then
+                (( $# )) || fail "Missing value for $option."
+                value=$1
+                shift
             fi
-            shift 2
+            case "$option" in
+                --config) config=$value ;;
+                -S|--show) mode=$value ;;
+                -p|--prompt) prompt=$value; prompt_set=true ;;
+                -M|--matching) matching=$value ;;
+                -Q|--search) search=$value ;;
+                -O|--sort-order) sort_order=$value ;;
+                -W|--width|-H|--height)
+                    [[ "$value" =~ ^[1-9][0-9]{0,5}%?$ ]] ||
+                        fail "$option expects a positive size in pixels or percent."
+                    if [[ "$option" == -W || "$option" == --width ]]; then
+                        width=$value
+                    else
+                        height=$value
+                    fi
+                    ;;
+                -L|--lines)
+                    [[ "$value" =~ ^[1-9][0-9]{0,5}$ ]] || fail "$option expects a positive row count."
+                    lines=$value
+                    ;;
+                -o|--monitor) monitor=$value ;;
+                -k|--cache-file)
+                    [[ "$value" == /dev/null ]] || fail "$option only supports /dev/null."
+                    ;;
+            esac
             ;;
-        --no-custom)
-            allow_custom=false
-            shift
+        -P|--password)
+            if ! "$has_value" && [[ -n "${1:-}" && "$1" != -* ]]; then
+                value=$1
+                shift
+            fi
+            password=${value:-*}
+            [[ ${#password} -eq 1 ]] || fail "$option expects a single masking character."
             ;;
+        -d|--dmenu) mode=dmenu ;;
+        -E|--no-custom-entry|--no-custom) allow_custom=false ;;
+        -e|--exec-search) exec_search=true ;;
+        -i|--insensitive) ;;
+        -b|--hide-scroll) hide_scroll=true ;;
+        -j|--hide-search) hide_search=true ;;
+        -I|--allow-images) show_icons=true ;;
         -h|--help)
             usage
-            exit
+            exit 0
             ;;
-        *)
-            fail "Unknown option: $1"
-            ;;
+        *) fail "Unknown option: $option" ;;
     esac
 done
+
+case "$mode" in
+    dmenu) default_prompt="Select an option" ;;
+    run) default_prompt="Run a command" ;;
+    drun|run,drun|drun,run) default_prompt="Launch an application" ;;
+    *) fail "Unsupported mode: $mode" ;;
+esac
+case "$matching" in
+    contains|strict-contains|multi-contains|fuzzy) ;;
+    *) fail "Unsupported matching mode: $matching" ;;
+esac
+case "$sort_order" in
+    default|alphabetical) ;;
+    *) fail "Unsupported sort order: $sort_order" ;;
+esac
+[[ -z "$password" || "$mode" == dmenu ]] || fail "Password mode requires dmenu."
+if ! "$prompt_set"; then
+    prompt=$default_prompt
+fi
+
+settings=$(jq -cn --arg mode "$mode" --arg matching "$matching" --arg search "$search" \
+    --arg order "$sort_order" --arg password "$password" --arg width "$width" \
+    --arg height "$height" --arg lines "$lines" --arg monitor "$monitor" \
+    --argjson execSearch "$exec_search" --argjson hideScroll "$hide_scroll" \
+    --argjson hideSearch "$hide_search" --argjson showIcons "$show_icons" \
+    '$ARGS.named') || fail "Could not prepare the menu settings (jq is required)."
+
+path_entries() {
+    local directory executable name
+    local -a directories
+    # The final sentinel preserves empty PATH components, including a trailing one.
+    IFS=: read -r -a directories <<< "${PATH-}:."
+    unset 'directories[-1]'
+    for directory in "${directories[@]}"; do
+        for executable in "${directory:-.}"/*; do
+            [[ -f "$executable" && -x "$executable" ]] || continue
+            name=${executable##*/}
+            [[ "$name" != *$'\n'* ]] && printf '%s\n' "$name"
+        done
+    done
+    return 0
+}
 
 config="${config:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)}"
 qs_command=(qs -p "$config")
@@ -61,13 +180,24 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-if [[ -t 0 ]]; then
-    : > "$request_dir/options" || fail "Could not save the prompt options."
-else
-    cat > "$request_dir/options" || fail "Could not read the prompt options."
-fi
+case "$mode" in
+    run|run,drun|drun,run)
+        path_entries | LC_ALL=C sort -u > "$request_dir/options" ||
+            fail "Could not enumerate executables in PATH."
+        ;;
+    drun)
+        : > "$request_dir/options" || fail "Could not save the prompt options."
+        ;;
+    dmenu)
+        if [[ -t 0 ]]; then
+            : > "$request_dir/options" || fail "Could not save the prompt options."
+        else
+            cat > "$request_dir/options" || fail "Could not read the prompt options."
+        fi
+        ;;
+esac
 
-ack=$("${qs_command[@]}" ipc call -- dmenu open "$request_dir" "$prompt" "$allow_custom") ||
+ack=$("${qs_command[@]}" ipc call -- dmenu openConfigured "$request_dir" "$prompt" "$allow_custom" "$settings") ||
     fail "Could not open the prompt through Quickshell."
 [[ "$ack" != cancel ]] || exit 1
 [[ "$ack" == ok ]] || fail "${ack:-Quickshell did not acknowledge the prompt.}"
@@ -82,7 +212,22 @@ waiter=
 
 reply=$(<"$request_dir/result")
 case "$reply" in
-    ok:*) printf '%s\n' "${reply#ok:}" ;;
+    ok:*)
+        selection=${reply#ok:}
+        case "$mode:$selection" in
+            dmenu:*) printf '%s\n' "$selection" ;;
+            run:run:*|run,drun:run:*|drun,run:run:*)
+                command_name=${selection#run:}
+                if [[ "$command_name" == */* ]]; then
+                    executable=$command_name
+                else
+                    executable=$(type -P -- "$command_name") || fail "Executable not found: $command_name"
+                fi
+                [[ -f "$executable" && -x "$executable" ]] || fail "Executable not found: $command_name"
+                nohup -- "$executable" </dev/null >/dev/null 2>&1 &
+                ;;
+        esac
+        ;;
     cancel) exit 1 ;;
     error:*) fail "${reply#error:}" ;;
     *) fail "Unexpected response from Quickshell." ;;

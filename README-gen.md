@@ -126,6 +126,28 @@ receives an error while a prompt is active. Use
 `UwU-shell -p /path/to/quickshell --dmenu` to select a different instance
 configuration explicitly.
 
+### Replacing Wofi commands
+
+The same panel can read a list, launch desktop applications, or run an executable
+from the calling shell's `PATH`. Start UwU-shell before invoking these commands.
+The menu CLI uses `jq` to send its options to Quickshell.
+
+```sh
+printf '%s\n' First Second | UwU-shell --dmenu --prompt 'Choose' --no-custom-entry
+UwU-shell --show drun --insensitive --allow-images
+UwU-shell --show run --matching fuzzy
+UwU-shell --show drun,run
+```
+
+Use `UwU-shell --dmenu --help` for the supported flags. Width and height accept
+pixels or percentages. With automatic height, `--lines` limits visible rows.
+`--password` masks free text in dmenu and `--search` preloads the search text.
+Matching is case-insensitive. The menu is placed at the bottom of the requested
+or focused monitor and uses the UwU-shell theme. It reads plain text from stdin
+and runs without a history cache, so `--cache-file /dev/null` is accepted.
+Wofi configuration files, stylesheets, Pango markup, and other Wofi-specific
+flags are outside this CLI. Run mode accepts executable names and paths.
+
 ## Dashboard, side controls, and System tray
 
 The top-center panel uses the curved edge frame and opening and closing
