@@ -9,6 +9,11 @@ import "../../core"
 Scope {
     id: root
 
+    // Only the actual wallpaper and playlist video drive clock replays.
+    property string wallpaperPreview: ""
+    property bool wallpaperChanging: false
+    readonly property string wallpaperKey: JSON.stringify([Preferences.wallpaperActivePath, wallpaperPreview])
+
     signal settingsRequested()
     signal workspacesRequested(ShellScreen screen)
     signal allOverlaysRequested(ShellScreen screen)
@@ -37,6 +42,10 @@ Scope {
         target: Hyprland
 
         function onRawEvent(event) {
+            if (event.name === "activewindowv2" && event.data && !/^(0x)?0+$/.test(event.data)) {
+                for (const desktop of desktops.instances)
+                    desktop.dismissClockMenu()
+            }
             if (event.name === "activespecial" || event.name === "activespecialv2") {
                 const separator = event.data.lastIndexOf(",")
                 if (separator < 0)
@@ -78,9 +87,22 @@ Scope {
             readonly property bool desktopVisible: !!workspace && !hasSpecialWorkspace
                 && !workspace.toplevels.values.some(toplevel => toplevel.lastIpcObject?.floating === false)
             readonly property bool audioBarsActive: desktopVisible && Preferences.desktopAudioBars.enabled
-                && !Preferences.overlaysPaused
+                && !Preferences.overlaysPaused && !root.wallpaperChanging
             readonly property var settings: Preferences.desktopClock
-            readonly property bool clockActive: Preferences.desktopWidgetsVisible && desktopVisible
+            // Leave desktopVisible unchanged for audio bars and other desktop
+            // behavior; the global condition only controls the clock widget.
+            readonly property bool clockConditionVisible: {
+                if (!workspace || hasSpecialWorkspace)
+                    return false
+                switch (Preferences.desktopClockVisibilityMode) {
+                case "empty": return workspace.toplevels.values.length === 0
+                case "always": return true
+                default: return desktopVisible
+                }
+            }
+            readonly property bool clockActive: Preferences.desktopWidgetsVisible && clockConditionVisible
+                && !root.wallpaperChanging
+            property string displayedWallpaperKey: ""
             readonly property bool clockInteractive: clockActive && !revealAnimation.running && reveal === 1
             readonly property var layout: previewLayout ?? settings.layouts?.[modelData.name] ?? {}
             property var previewLayout: null
@@ -93,7 +115,7 @@ Scope {
             property real slideY: 0
             property real zoom: 1
             property bool menuOpen: false
-            readonly property bool contextMenuOpen: desktopMenu.open || menuOpen
+            readonly property bool contextMenuOpen: desktopMenu.open || (menuOpen && clockInteractive)
             property point menuPosition: Qt.point(0, 0)
 
             screen: modelData
@@ -111,7 +133,14 @@ Scope {
                 height: window.height
             }
 
-            function dismissContextMenu() { desktopMenu.close() }
+            function dismissClockMenu() {
+                menuOpen = false
+            }
+
+            function dismissContextMenu() {
+                desktopMenu.close()
+                dismissClockMenu()
+            }
 
             function slideOffset(direction) {
                 switch (direction) {
@@ -120,6 +149,36 @@ Scope {
                 case "bottom": return Qt.point(0, 40)
                 default: return Qt.point(0, -40)
                 }
+            }
+
+            function syncClockVisibility() {
+                // A wallpaper change hides the widgets until the controller has
+                // finished loading and revealing the new background. Reset the
+                // clock animation so it can enter with the new profile's style.
+                if (root.wallpaperChanging) {
+                    revealAnimation.stop()
+                    menuOpen = false
+                    editMode = ""
+                    previewLayout = null
+                    reveal = 0
+                    slideX = 0
+                    slideY = 0
+                    zoom = 1
+                    return
+                }
+                const wallpaperChanged = displayedWallpaperKey !== root.wallpaperKey
+                displayedWallpaperKey = root.wallpaperKey
+
+                // Start the existing enter animation from its initial state, even
+                // when the desktop stayed visible or the previous exit was interrupted.
+                if (clockActive && wallpaperChanged) {
+                    revealAnimation.stop()
+                    reveal = 0
+                    slideX = 0
+                    slideY = 0
+                    zoom = 1
+                }
+                updateVisibility()
             }
 
             function updateVisibility() {
@@ -179,23 +238,45 @@ Scope {
                 }
             }
 
-            onClockActiveChanged: updateVisibility()
+            Connections {
+                target: root
+                function onWallpaperKeyChanged() {
+                    if (window.clockActive)
+                        Qt.callLater(window.syncClockVisibility)
+                }
+                function onWallpaperChangingChanged() {
+                    if (root.wallpaperChanging)
+                        window.syncClockVisibility()
+                    else
+                        Qt.callLater(window.syncClockVisibility)
+                }
+            }
+
+            // Coalesce path, preview, and per-wallpaper preference changes before
+            // reading the new wallpaper's animation and visibility settings.
+            onClockActiveChanged: Qt.callLater(syncClockVisibility)
             onWorkspaceChanged: {
-                desktopMenu.close()
+                dismissContextMenu()
                 desktopSelection.reset()
             }
             onHasSpecialWorkspaceChanged: {
-                desktopMenu.close()
+                dismissContextMenu()
                 desktopSelection.reset()
             }
-            Component.onCompleted: updateVisibility()
+            Component.onCompleted: Qt.callLater(syncClockVisibility)
 
-            DesktopAudioBars {
+            Item {
                 anchors.fill: parent
                 z: -1
-                active: window.audioBarsActive
-                settings: Preferences.desktopAudioBars
-                levels: spectrum.levels
+                // Also hide any remaining audio-bar fade-out during the transition.
+                visible: !root.wallpaperChanging
+
+                DesktopAudioBars {
+                    anchors.fill: parent
+                    active: window.audioBarsActive
+                    settings: Preferences.desktopAudioBars
+                    levels: spectrum.levels
+                }
             }
 
             DesktopSelection {
@@ -207,9 +288,18 @@ Scope {
             }
 
             MouseArea {
+                id: desktopMouse
                 anchors.fill: parent
-                acceptedButtons: Qt.RightButton
+                acceptedButtons: window.menuOpen ? (Qt.LeftButton | Qt.RightButton) : Qt.RightButton
+                onPressed: mouse => {
+                    if (menu.visible && menu.contains(menu.mapFromItem(desktopMouse, mouse.x, mouse.y)))
+                        mouse.accepted = false
+                }
                 onClicked: mouse => {
+                    if (mouse.button === Qt.LeftButton) {
+                        window.dismissClockMenu()
+                        return
+                    }
                     window.menuOpen = false
                     window.finishEdit(false)
                     root.dismissContextMenus()
@@ -253,7 +343,7 @@ Scope {
                 y: Math.max(0, Math.min(window.height - height, window.layout.top
                     ?? (settings.background ? 24 : defaultEdgeInset)))
                 opacity: window.reveal
-                visible: window.clockActive || window.reveal > 0
+                visible: !root.wallpaperChanging && (window.clockActive || window.reveal > 0)
                 transform: [
                     Translate { x: window.slideX; y: window.slideY },
                     Scale {

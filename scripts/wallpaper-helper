@@ -214,13 +214,18 @@ focus_state() {
         {
             socket: $socket,
             paused: $paused,
+            # Workspace 21 is reserved for the Hyprlock video and Kitty layers.
             focused: (
-                $monitor.focused and ($active.address // "") != "" and $active.mapped and $active.visible
+                $workspace != 21 and $monitor.focused and ($active.address // "") != "" and $active.mapped and ($active.visible != false)
                 and ($active.hidden | not)
                 and (($active.initialClass // $active.class // "") | ascii_downcase | test("quickshell|uwu-shell") | not)
                 and (if $special != "" then $active.workspace.name == $special else $active.workspace.id == $workspace end)
+                and any($clients[];
+                    .floating == false and .mapped and (.visible != false) and (.hidden | not)
+                    and (if $special != "" then .workspace.name == $special else .workspace.id == $workspace end)
+                )
             ),
-            pause: ($special != "" or any($clients[]; .workspace.id == $workspace and .floating == false))
+            pause: ($workspace == 21 or $special != "" or any($clients[]; .workspace.id == $workspace and .floating == false))
         }') || return 1
 
     if [[ "${overlay,,}" != *.png ]] || ! local_file "$overlay" "$image_dir"; then
@@ -263,6 +268,10 @@ startup_entry() {
 thumbnail() {
     local path="$1" key target temporary
     readable_file "$path" || return 1
+    # Use the same first playable video as the workspace wallpaper picker.
+    if [[ "$(media_kind "$path" || true)" == playlist ]]; then
+        path=$(playlist_videos "$path" preview) || return 1
+    fi
     mkdir -p -- "$cache_dir"
     key=$(stat -Lc '%d %i %s %y' -- "$path" | sha256sum)
     target="$cache_dir/preview-${key%% *}.jpg"

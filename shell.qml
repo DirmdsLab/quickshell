@@ -144,6 +144,8 @@ ShellRoot {
 
     DesktopWidgets {
         id: desktopWidgets
+        wallpaperPreview: wallpapers.activePreview
+        wallpaperChanging: wallpapers.busy
         onSettingsRequested: root.openSettings("desktopwidgets")
         onWorkspacesRequested: screen => root.overlayForScreen(screen)?.openMenu("workspaces", false)
         onAllOverlaysRequested: screen => root.overlayForScreen(screen)?.showAllOverlays()

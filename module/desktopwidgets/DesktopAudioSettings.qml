@@ -9,6 +9,16 @@ import "../../ui"
 ColumnLayout {
     id: root
 
+    property bool shared: false
+    readonly property var settings: shared ? Preferences.sharedDesktopAudioBars : Preferences.desktopAudioBars
+
+    function update(changes) {
+        if (shared)
+            Preferences.updateSharedDesktopAudioBars(changes)
+        else
+            Preferences.updateDesktopAudioBars(changes)
+    }
+
     spacing: 4
 
     SettingRow {
@@ -16,9 +26,9 @@ ColumnLayout {
         label: "Desktop audio bars"
 
         ActionButton {
-            text: Preferences.desktopAudioBars.enabled ? "On" : "Off"
-            selected: Preferences.desktopAudioBars.enabled
-            onClicked: Preferences.updateDesktopAudioBars({ enabled: !Preferences.desktopAudioBars.enabled })
+            text: root.settings.enabled ? "On" : "Off"
+            selected: root.settings.enabled
+            onClicked: root.update({ enabled: !root.settings.enabled })
         }
     }
 
@@ -29,9 +39,9 @@ ColumnLayout {
         AudioNumber {
             from: 0
             to: 100
-            value: Preferences.desktopAudioBars.opacity
+            value: root.settings.opacity
             Accessible.name: "Audio bar opacity"
-            onValueModified: Preferences.updateDesktopAudioBars({ opacity: value })
+            onValueModified: root.update({ opacity: value })
         }
     }
 
@@ -42,9 +52,9 @@ ColumnLayout {
         AudioNumber {
             from: 5
             to: 100
-            value: Preferences.desktopAudioBars.maximumHeight
+            value: root.settings.maximumHeight
             Accessible.name: "Maximum audio bar height"
-            onValueModified: Preferences.updateDesktopAudioBars({ maximumHeight: value })
+            onValueModified: root.update({ maximumHeight: value })
         }
     }
 
@@ -55,9 +65,9 @@ ColumnLayout {
         AudioNumber {
             from: 4
             to: 64
-            value: Preferences.desktopAudioBars.barCount
+            value: root.settings.barCount
             Accessible.name: "Audio bar count"
-            onValueModified: Preferences.updateDesktopAudioBars({ barCount: value })
+            onValueModified: root.update({ barCount: value })
         }
     }
 
@@ -68,9 +78,9 @@ ColumnLayout {
         AudioNumber {
             from: 0
             to: 48
-            value: Preferences.desktopAudioBars.barGap
+            value: root.settings.barGap
             Accessible.name: "Audio bar spacing"
-            onValueModified: Preferences.updateDesktopAudioBars({ barGap: value })
+            onValueModified: root.update({ barGap: value })
         }
     }
 
@@ -91,8 +101,8 @@ ColumnLayout {
                 text: modelData.label
                 leftPadding: 9
                 rightPadding: 9
-                selected: Preferences.desktopAudioBars.style === modelData.value
-                onClicked: Preferences.updateDesktopAudioBars({ style: modelData.value })
+                selected: root.settings.style === modelData.value
+                onClicked: root.update({ style: modelData.value })
             }
         }
     }
@@ -102,49 +112,49 @@ ColumnLayout {
         label: "Gradient"
 
         ActionButton {
-            text: Preferences.desktopAudioBars.gradientEnabled ? "On" : "Off"
-            selected: Preferences.desktopAudioBars.gradientEnabled
-            onClicked: Preferences.updateDesktopAudioBars({ gradientEnabled: !Preferences.desktopAudioBars.gradientEnabled })
+            text: root.settings.gradientEnabled ? "On" : "Off"
+            selected: root.settings.gradientEnabled
+            onClicked: root.update({ gradientEnabled: !root.settings.gradientEnabled })
         }
     }
 
     SettingRow {
         Layout.fillWidth: true
-        visible: Preferences.desktopAudioBars.gradientEnabled
+        visible: root.settings.gradientEnabled
         label: "Gradient start (%)"
         detail: "Percentage of the maximum bar height."
 
         AudioNumber {
             from: 0
             to: 100
-            value: Preferences.desktopAudioBars.gradientStart
+            value: root.settings.gradientStart
             Accessible.name: "Audio bar gradient start"
-            onValueModified: Preferences.updateDesktopAudioBars({ gradientStart: value })
+            onValueModified: root.update({ gradientStart: value })
         }
     }
 
     ColorPicker {
         Layout.fillWidth: true
-        visible: !Preferences.desktopAudioBars.gradientEnabled
+        visible: !root.settings.gradientEnabled
         label: "Bar color"
-        value: Preferences.desktopAudioBars.color
-        onSelected: color => Preferences.updateDesktopAudioBars({ color: color })
+        value: root.settings.color
+        onSelected: color => root.update({ color: color })
     }
 
     ColorPicker {
         Layout.fillWidth: true
-        visible: Preferences.desktopAudioBars.gradientEnabled
+        visible: root.settings.gradientEnabled
         label: "Top color"
-        value: Preferences.desktopAudioBars.gradientTopColor
-        onSelected: color => Preferences.updateDesktopAudioBars({ gradientTopColor: color })
+        value: root.settings.gradientTopColor
+        onSelected: color => root.update({ gradientTopColor: color })
     }
 
     ColorPicker {
         Layout.fillWidth: true
-        visible: Preferences.desktopAudioBars.gradientEnabled
+        visible: root.settings.gradientEnabled
         label: "Bottom color"
-        value: Preferences.desktopAudioBars.gradientBottomColor
-        onSelected: color => Preferences.updateDesktopAudioBars({ gradientBottomColor: color })
+        value: root.settings.gradientBottomColor
+        onSelected: color => root.update({ gradientBottomColor: color })
     }
 
     component AudioNumber: SpinBox {

@@ -21,6 +21,7 @@ Usage: UwU-shell --dmenu [OPTIONS]
   -b, --hide-scroll         Hide the scrollbar
   -j, --hide-search         Hide the search field
   -I, --allow-images        Display application icons in drun
+      --wallpaper-thumbnails  Show a wallpaper carousel from JSON-line entries
   -k, --cache-file /dev/null
                             Disable caching (UwU-shell already runs without a cache)
 USAGE
@@ -48,6 +49,7 @@ monitor=
 hide_scroll=false
 hide_search=false
 show_icons=false
+wallpaper_thumbnails=false
 
 while (( $# )); do
     option=$1
@@ -109,6 +111,7 @@ while (( $# )); do
         -b|--hide-scroll) hide_scroll=true ;;
         -j|--hide-search) hide_search=true ;;
         -I|--allow-images) show_icons=true ;;
+        --wallpaper-thumbnails) wallpaper_thumbnails=true ;;
         -h|--help)
             usage
             exit 0
@@ -132,6 +135,11 @@ case "$sort_order" in
     *) fail "Unsupported sort order: $sort_order" ;;
 esac
 [[ -z "$password" || "$mode" == dmenu ]] || fail "Password mode requires dmenu."
+if "$wallpaper_thumbnails"; then
+    [[ "$mode" == dmenu && -z "$password" ]] || fail "Wallpaper thumbnails require plain dmenu."
+    allow_custom=false
+    exec_search=false
+fi
 if ! "$prompt_set"; then
     prompt=$default_prompt
 fi
@@ -141,6 +149,7 @@ settings=$(jq -cn --arg mode "$mode" --arg matching "$matching" --arg search "$s
     --arg height "$height" --arg lines "$lines" --arg monitor "$monitor" \
     --argjson execSearch "$exec_search" --argjson hideScroll "$hide_scroll" \
     --argjson hideSearch "$hide_search" --argjson showIcons "$show_icons" \
+    --argjson wallpaperThumbnails "$wallpaper_thumbnails" \
     '$ARGS.named') || fail "Could not prepare the menu settings (jq is required)."
 
 path_entries() {

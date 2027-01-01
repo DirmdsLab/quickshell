@@ -23,8 +23,13 @@ Item {
     property int wallpaperGlobalSaturation: 0
     property var wallpaperSaturation: ({})
     property string wallpaperActivePath: ""
-    property bool wallpaperClockSpecific: false
     property var wallpaperClockProfiles: ({})
+    // Keep the original property interface; the value is derived from the
+    // active path rather than a saved global switch.
+    readonly property var activeWallpaperProfile: wallpaperActivePath
+        ? wallpaperClockProfiles[wallpaperActivePath] || null : null
+    property bool wallpaperClockSpecific: !!activeWallpaperProfile
+        && activeWallpaperProfile.specific === true
     property bool edgeHover: true
     property bool overlaysPaused: false
     property bool compizEnabled: true
@@ -44,7 +49,9 @@ Item {
     readonly property int minimumPerformanceIntervalMs: 500
     readonly property int maximumPerformanceIntervalMs: 10000
     property var mutedApps: []
-    property string saveError: ""
+    property string configSaveError: ""
+    property string wallpaperSaveError: ""
+    readonly property string saveError: wallpaperSaveError || configSaveError
     property bool hasProfilePhoto: false
     property bool profilePhotoInAssets: false
     property int profilePhotoRevision: 0
@@ -70,6 +77,14 @@ Item {
     })
     property var sharedDesktopClock: desktopClockDefaults
     property bool sharedDesktopWidgetsVisible: true
+    // One workspace visibility rule for every wallpaper. Existing clock
+    // profiles still override the shared enabled flag, animations and layout.
+    readonly property var desktopClockVisibilityModes: [
+        { label: "Empty only", value: "empty" },
+        { label: "Allow floating", value: "no-tiled" },
+        { label: "Always", value: "always" }
+    ]
+    property string desktopClockVisibilityMode: "no-tiled"
     readonly property string clockWallpaperKey: wallpaperClockSpecific ? wallpaperActivePath : ""
     readonly property var clockProfile: clockWallpaperKey ? wallpaperClockProfiles[clockWallpaperKey] : null
     readonly property var desktopClock: clockProfile ? Object.assign({}, sharedDesktopClock, clockProfile) : sharedDesktopClock
@@ -81,7 +96,9 @@ Item {
         color: "#ffffff", gradientEnabled: false, gradientStart: 0,
         gradientTopColor: "#ffffff", gradientBottomColor: "#7aa2f7", style: "square"
     })
-    property var desktopAudioBars: desktopAudioBarsDefaults
+    property var sharedDesktopAudioBars: desktopAudioBarsDefaults
+    property var desktopAudioBars: clockProfile && clockProfile.audioBars
+        ? clockProfile.audioBars : sharedDesktopAudioBars
     readonly property var desktopClockTextAlignments: [
         { label: "Left", value: "left" }, { label: "Center", value: "center" }, { label: "Right", value: "right" }
     ]
@@ -93,6 +110,19 @@ Item {
     property bool savingConfig: false
     property bool savePending: false
     readonly property string configPath: Quickshell.shellPath("config-user.json")
+    readonly property string wallpaperConfigPath: Quickshell.shellPath("user-data/wallpaper.json")
+    readonly property var wallpaperConfigKeys: [
+        "wallpaperThemeEnabled", "wallpaperFocusOverlayEnabled", "wallpaperFocusOverlayPath",
+        "wallpaperFocusOverlayRandom", "wallpaperStartupPath", "wallpaperFallbackPath",
+        "wallpaperTransitionMode", "wallpaperTransitionImage", "wallpaperModifiedFirst",
+        "wallpaperColorEnabled", "wallpaperGlobalSaturation", "wallpaperSaturation", "wallpaperClockProfiles"
+    ]
+    property var storedWallpaperConfig: ({})
+    property bool writableWallpaperConfig: false
+    property bool savingWallpaperConfig: false
+    property bool wallpaperSavePending: false
+    // Never remove legacy wallpaper preferences until the separate file is safely saved.
+    property bool wallpaperConfigReady: false
     readonly property bool profilePhotoBusy: photoOperation.phase !== ""
     readonly property string croppedProfilePhotoPath: Quickshell.shellPath("user-assets/profile-photo.png")
     readonly property string profilePhotoPath: profilePhotoInAssets ? croppedProfilePhotoPath : Quickshell.statePath("profile-photo")
@@ -100,16 +130,78 @@ Item {
     readonly property var timeoutOptions: [0, 60, 180, 300, 600, 900]
 
     function apply(key, value) {
+        if (key === "wallpaperClockSpecific") {
+            setWidgetProfileEnabled(wallpaperActivePath, value === true)
+            return
+        }
+        if (key === "desktopAudioBars") {
+            updateDesktopAudioBars(value)
+            return
+        }
         root[key] = value
-        queueSave()
+        if (wallpaperConfigKeys.includes(key))
+            queueWallpaperSave()
+        else
+            queueSave()
+    }
+
+    function updateSharedDesktopClock(changes) {
+        apply("sharedDesktopClock", Object.assign({}, sharedDesktopClock, changes))
+    }
+
+    function isWidgetProfile(value) {
+        return !!value && typeof value === "object" && !Array.isArray(value)
+    }
+
+    function snapshotWidgetProfile(previous) {
+        const saved = isWidgetProfile(previous) ? previous : {}
+        const result = Object.assign({}, sharedDesktopClock,
+            { enabled: sharedDesktopWidgetsVisible }, saved)
+        result.audioBars = normalizedAudioBars(saved.audioBars, sharedDesktopAudioBars)
+        return JSON.parse(JSON.stringify(result))
+    }
+
+    function setWidgetProfileEnabled(path, selected) {
+        if (!path)
+            return
+        const existing = wallpaperClockProfiles[path]
+        const wasEnabled = !!existing && existing.specific === true
+        if (wasEnabled === selected)
+            return
+        const next = Object.assign({}, wallpaperClockProfiles)
+        const profile = selected ? snapshotWidgetProfile(existing) : Object.assign({}, existing)
+        profile.specific = selected
+        next[path] = profile
+        apply("wallpaperClockProfiles", next)
+    }
+
+    function loadWallpaperClockProfiles(profiles, legacySpecific) {
+        const next = {}
+        if (!isWidgetProfile(profiles))
+            return next
+        const paths = Object.keys(profiles)
+        for (let i = 0; i < paths.length; i++) {
+            const path = paths[i]
+            const saved = profiles[path]
+            if (!path || !isWidgetProfile(saved))
+                continue
+            const profile = snapshotWidgetProfile(saved)
+            profile.specific = typeof saved.specific === "boolean" ? saved.specific : legacySpecific === true
+            if (!profile.specific && !isWidgetProfile(saved.audioBars))
+                delete profile.audioBars
+            next[path] = profile
+        }
+        return next
     }
 
     function updateDesktopClock(changes) {
-        if (clockWallpaperKey) {
-            const profile = Object.assign({}, desktopClock, { enabled: desktopWidgetsVisible }, changes)
-            apply("wallpaperClockProfiles", Object.assign({}, wallpaperClockProfiles, { [clockWallpaperKey]: profile }))
+        const path = clockWallpaperKey
+        if (path) {
+            const profile = Object.assign({}, desktopClock, { enabled: desktopWidgetsVisible },
+                changes, { specific: true, audioBars: desktopAudioBars })
+            apply("wallpaperClockProfiles", Object.assign({}, wallpaperClockProfiles, { [path]: profile }))
         } else {
-            apply("sharedDesktopClock", Object.assign({}, sharedDesktopClock, changes))
+            updateSharedDesktopClock(changes)
         }
     }
 
@@ -120,8 +212,20 @@ Item {
             apply("sharedDesktopWidgetsVisible", visible)
     }
 
+    function updateSharedDesktopAudioBars(changes) {
+        apply("sharedDesktopAudioBars", Object.assign({}, sharedDesktopAudioBars, changes))
+    }
+
     function updateDesktopAudioBars(changes) {
-        apply("desktopAudioBars", Object.assign({}, desktopAudioBars, changes))
+        const path = clockWallpaperKey
+        if (path) {
+            const profile = Object.assign({}, wallpaperClockProfiles[path], {
+                audioBars: Object.assign({}, desktopAudioBars, changes), specific: true
+            })
+            apply("wallpaperClockProfiles", Object.assign({}, wallpaperClockProfiles, { [path]: profile }))
+        } else {
+            updateSharedDesktopAudioBars(changes)
+        }
     }
 
     function saturationForWallpaper(path) {
@@ -152,6 +256,26 @@ Item {
         return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : fallback
     }
 
+    function normalizedAudioBars(value, fallback) {
+        const defaults = fallback || desktopAudioBarsDefaults
+        const bars = isWidgetProfile(value) ? value : {}
+        return {
+            enabled: typeof bars.enabled === "boolean" ? bars.enabled : defaults.enabled,
+            opacity: Number.isFinite(bars.opacity) ? Math.max(0, Math.min(100, Math.round(bars.opacity))) : defaults.opacity,
+            maximumHeight: Number.isFinite(bars.maximumHeight)
+                ? Math.max(5, Math.min(100, Math.round(bars.maximumHeight))) : defaults.maximumHeight,
+            barCount: Number.isFinite(bars.barCount) ? Math.max(4, Math.min(64, Math.round(bars.barCount))) : defaults.barCount,
+            barGap: Number.isFinite(bars.barGap) ? Math.max(0, Math.min(48, Math.round(bars.barGap))) : defaults.barGap,
+            color: hexColorOrDefault(bars.color, defaults.color),
+            gradientEnabled: typeof bars.gradientEnabled === "boolean" ? bars.gradientEnabled : defaults.gradientEnabled,
+            gradientStart: Number.isFinite(bars.gradientStart)
+                ? Math.max(0, Math.min(100, Math.round(bars.gradientStart))) : defaults.gradientStart,
+            gradientTopColor: hexColorOrDefault(bars.gradientTopColor, defaults.gradientTopColor),
+            gradientBottomColor: hexColorOrDefault(bars.gradientBottomColor, defaults.gradientBottomColor),
+            style: ["square", "rounded", "pill"].includes(bars.style) ? bars.style : defaults.style
+        }
+    }
+
     function queueSave() {
         if (!writableConfig)
             return
@@ -166,20 +290,6 @@ Item {
         savePending = false
         const next = Object.assign({}, storedConfig, {
             mode: mode,
-            wallpaperThemeEnabled: wallpaperThemeEnabled,
-            wallpaperFocusOverlayEnabled: wallpaperFocusOverlayEnabled,
-            wallpaperFocusOverlayPath: wallpaperFocusOverlayPath,
-            wallpaperFocusOverlayRandom: wallpaperFocusOverlayRandom,
-            wallpaperStartupPath: wallpaperStartupPath,
-            wallpaperFallbackPath: wallpaperFallbackPath,
-            wallpaperTransitionMode: wallpaperTransitionMode,
-            wallpaperTransitionImage: wallpaperTransitionImage,
-            wallpaperModifiedFirst: wallpaperModifiedFirst,
-            wallpaperColorEnabled: wallpaperColorEnabled,
-            wallpaperGlobalSaturation: wallpaperGlobalSaturation,
-            wallpaperSaturation: wallpaperSaturation,
-            wallpaperClockSpecific: wallpaperClockSpecific,
-            wallpaperClockProfiles: wallpaperClockProfiles,
             edgeHover: edgeHover,
             compizEnabled: compizEnabled,
             compizElasticity: compizElasticity,
@@ -207,12 +317,18 @@ Item {
             lyricsVisualizerHeight: lyricsVisualizerHeight,
             desktopClock: sharedDesktopClock,
             desktopWidgetsVisible: sharedDesktopWidgetsVisible,
+            desktopClockVisibilityMode: desktopClockVisibilityMode,
             desktopSelectionEnabled: desktopSelectionEnabled,
             desktopSelectionColor: desktopSelectionColor,
-            desktopAudioBars: desktopAudioBars
+            desktopAudioBars: sharedDesktopAudioBars
         })
-        delete next.wallpaperRecentFirst
-        delete next.wallpaperRecentPaths
+        if (wallpaperConfigReady) {
+            for (const key of wallpaperConfigKeys)
+                delete next[key]
+            delete next.wallpaperClockSpecific
+            delete next.wallpaperRecentFirst
+            delete next.wallpaperRecentPaths
+        }
         const serialized = JSON.stringify(next, null, 2) + "\n"
         if (file.text() === serialized)
             return
@@ -221,9 +337,52 @@ Item {
         file.setText(serialized)
     }
 
+    function queueWallpaperSave() {
+        wallpaperSavePending = true
+        if (writableWallpaperConfig)
+            Qt.callLater(root.writeWallpaperConfig)
+    }
+
+    function confirmWallpaperSaved() {
+        if (!wallpaperConfigReady) {
+            wallpaperConfigReady = true
+            // Migration is committed only after wallpaper.json is available.
+            queueSave()
+        }
+    }
+
+    function wallpaperConfigSnapshot() {
+        const next = Object.assign({}, storedWallpaperConfig)
+        for (const key of wallpaperConfigKeys)
+            next[key] = root[key]
+        delete next.wallpaperClockSpecific
+        delete next.wallpaperRecentFirst
+        delete next.wallpaperRecentPaths
+        return next
+    }
+
+    function writeWallpaperConfig() {
+        if (!writableWallpaperConfig || savingWallpaperConfig || !wallpaperSavePending)
+            return
+        wallpaperSavePending = false
+        const next = wallpaperConfigSnapshot()
+        const serialized = JSON.stringify(next, null, 2) + "\n"
+        if (wallpaperFile.text() === serialized) {
+            confirmWallpaperSaved()
+            return
+        }
+        savingWallpaperConfig = true
+        wallpaperFile.setText(serialized)
+    }
+
     function reportConfigError(message) {
-        saveError = message
-        console.warn(saveError)
+        configSaveError = message
+        console.warn(message)
+    }
+
+    function reportWallpaperError(message) {
+        wallpaperSaveError = message
+        console.warn(message)
     }
 
     function resetLyrics() {
@@ -349,13 +508,47 @@ Item {
         onLoadFailed: error => { readError = error }
         onSaved: {
             root.savingConfig = false
-            root.saveError = ""
+            root.configSaveError = ""
             Qt.callLater(root.writeConfig)
         }
         onSaveFailed: error => {
             root.savingConfig = false
             root.reportConfigError("Could not save config-user.json: " + FileViewError.toString(error))
             Qt.callLater(root.writeConfig)
+        }
+    }
+
+    Process {
+        id: wallpaperDirectory
+        onExited: (code, status) => {
+            root.writableWallpaperConfig = code === 0 && status === 0
+            if (root.writableWallpaperConfig)
+                root.queueWallpaperSave()
+            else
+                root.reportWallpaperError("Could not create user-data directory for wallpaper.json.")
+        }
+    }
+
+    FileView {
+        id: wallpaperFile
+        property int readError: FileViewError.Unknown
+        path: root.wallpaperConfigPath
+        printErrors: false
+        atomicWrites: true
+        blockLoading: true
+
+        onLoaded: { readError = FileViewError.Success }
+        onLoadFailed: error => { readError = error }
+        onSaved: {
+            root.savingWallpaperConfig = false
+            root.wallpaperSaveError = ""
+            root.confirmWallpaperSaved()
+            Qt.callLater(root.writeWallpaperConfig)
+        }
+        onSaveFailed: error => {
+            root.savingWallpaperConfig = false
+            root.reportWallpaperError("Could not save user-data/wallpaper.json: " + FileViewError.toString(error))
+            Qt.callLater(root.writeWallpaperConfig)
         }
     }
 
@@ -370,6 +563,69 @@ Item {
         onLoadFailed: error => { readError = error }
     }
 
+    function loadWallpaperPreferences(saved) {
+        if (typeof saved.wallpaperThemeEnabled === "boolean")
+            wallpaperThemeEnabled = saved.wallpaperThemeEnabled
+        if (typeof saved.wallpaperFocusOverlayEnabled === "boolean")
+            wallpaperFocusOverlayEnabled = saved.wallpaperFocusOverlayEnabled
+        if (typeof saved.wallpaperFocusOverlayPath === "string")
+            wallpaperFocusOverlayPath = saved.wallpaperFocusOverlayPath
+        if (typeof saved.wallpaperFocusOverlayRandom === "boolean")
+            wallpaperFocusOverlayRandom = saved.wallpaperFocusOverlayRandom
+        if (typeof saved.wallpaperStartupPath === "string")
+            wallpaperStartupPath = saved.wallpaperStartupPath
+        if (typeof saved.wallpaperFallbackPath === "string")
+            wallpaperFallbackPath = saved.wallpaperFallbackPath
+        if (wallpaperTransitionModes.includes(saved.wallpaperTransitionMode))
+            wallpaperTransitionMode = saved.wallpaperTransitionMode
+        if (typeof saved.wallpaperTransitionImage === "string")
+            wallpaperTransitionImage = saved.wallpaperTransitionImage
+        if (typeof saved.wallpaperModifiedFirst === "boolean")
+            wallpaperModifiedFirst = saved.wallpaperModifiedFirst
+        if (typeof saved.wallpaperColorEnabled === "boolean")
+            wallpaperColorEnabled = saved.wallpaperColorEnabled
+        if (Number.isFinite(saved.wallpaperGlobalSaturation))
+            wallpaperGlobalSaturation = Math.max(-100, Math.min(100, Math.round(saved.wallpaperGlobalSaturation)))
+        if (saved.wallpaperSaturation && typeof saved.wallpaperSaturation === "object" && !Array.isArray(saved.wallpaperSaturation))
+            wallpaperSaturation = saved.wallpaperSaturation
+        wallpaperClockProfiles = loadWallpaperClockProfiles(saved.wallpaperClockProfiles, saved.wallpaperClockSpecific)
+    }
+
+    function initializeWallpaperConfig() {
+        const text = wallpaperFile.text()
+        if (wallpaperFile.readError === FileViewError.Success) {
+            try {
+                const saved = JSON.parse(text)
+                if (!saved || typeof saved !== "object" || Array.isArray(saved))
+                    throw new Error("Expected a JSON object.")
+                storedWallpaperConfig = saved
+                // The separate file takes priority. Legacy keys fill only missing fields.
+                loadWallpaperPreferences(Object.assign({}, storedConfig, saved))
+                writableWallpaperConfig = true
+                // Commit only if migration/normalization actually changes the file.
+                // Comparing parsed objects avoids writes on every shell startup.
+                if (writableConfig) {
+                    const next = wallpaperConfigSnapshot()
+                    if (JSON.stringify(next) !== JSON.stringify(saved))
+                        queueWallpaperSave()
+                    else
+                        confirmWallpaperSaved()
+                }
+            } catch (error) {
+                loadWallpaperPreferences(storedConfig)
+                reportWallpaperError("Could not read user-data/wallpaper.json: " + error)
+            }
+        } else {
+            loadWallpaperPreferences(storedConfig)
+            if (wallpaperFile.readError === FileViewError.FileNotFound && writableConfig) {
+                wallpaperSavePending = true
+                wallpaperDirectory.exec(["mkdir", "-p", "--", Quickshell.shellPath("user-data")])
+            } else if (wallpaperFile.readError !== FileViewError.FileNotFound) {
+                reportWallpaperError("Could not read user-data/wallpaper.json: " + FileViewError.toString(wallpaperFile.readError))
+            }
+        }
+    }
+
     function loadConfig(text, name) {
         try {
             const saved = JSON.parse(text)
@@ -377,34 +633,6 @@ Item {
                 throw new Error("Expected a JSON object.")
             storedConfig = saved
             mode = saved.mode === "light" ? "light" : "dark"
-            if (typeof saved.wallpaperThemeEnabled === "boolean")
-                wallpaperThemeEnabled = saved.wallpaperThemeEnabled
-            if (typeof saved.wallpaperFocusOverlayEnabled === "boolean")
-                wallpaperFocusOverlayEnabled = saved.wallpaperFocusOverlayEnabled
-            if (typeof saved.wallpaperFocusOverlayPath === "string")
-                wallpaperFocusOverlayPath = saved.wallpaperFocusOverlayPath
-            if (typeof saved.wallpaperFocusOverlayRandom === "boolean")
-                wallpaperFocusOverlayRandom = saved.wallpaperFocusOverlayRandom
-            if (typeof saved.wallpaperStartupPath === "string")
-                wallpaperStartupPath = saved.wallpaperStartupPath
-            if (typeof saved.wallpaperFallbackPath === "string")
-                wallpaperFallbackPath = saved.wallpaperFallbackPath
-            if (wallpaperTransitionModes.includes(saved.wallpaperTransitionMode))
-                wallpaperTransitionMode = saved.wallpaperTransitionMode
-            if (typeof saved.wallpaperTransitionImage === "string")
-                wallpaperTransitionImage = saved.wallpaperTransitionImage
-            if (typeof saved.wallpaperModifiedFirst === "boolean")
-                wallpaperModifiedFirst = saved.wallpaperModifiedFirst
-            if (typeof saved.wallpaperColorEnabled === "boolean")
-                wallpaperColorEnabled = saved.wallpaperColorEnabled
-            if (Number.isFinite(saved.wallpaperGlobalSaturation))
-                wallpaperGlobalSaturation = Math.max(-100, Math.min(100, Math.round(saved.wallpaperGlobalSaturation)))
-            if (saved.wallpaperSaturation && typeof saved.wallpaperSaturation === "object" && !Array.isArray(saved.wallpaperSaturation))
-                wallpaperSaturation = saved.wallpaperSaturation
-            if (typeof saved.wallpaperClockSpecific === "boolean")
-                wallpaperClockSpecific = saved.wallpaperClockSpecific
-            if (saved.wallpaperClockProfiles && typeof saved.wallpaperClockProfiles === "object" && !Array.isArray(saved.wallpaperClockProfiles))
-                wallpaperClockProfiles = saved.wallpaperClockProfiles
             if (typeof saved.edgeHover === "boolean")
                 edgeHover = saved.edgeHover
             if (typeof saved.compizEnabled === "boolean")
@@ -467,28 +695,12 @@ Item {
             }
             if (typeof saved.desktopWidgetsVisible === "boolean")
                 sharedDesktopWidgetsVisible = saved.desktopWidgetsVisible
+            if (desktopClockVisibilityModes.some(option => option.value === saved.desktopClockVisibilityMode))
+                desktopClockVisibilityMode = saved.desktopClockVisibilityMode
             if (typeof saved.desktopSelectionEnabled === "boolean")
                 desktopSelectionEnabled = saved.desktopSelectionEnabled
             desktopSelectionColor = hexColorOrDefault(saved.desktopSelectionColor, desktopSelectionColor)
-            if (saved.desktopAudioBars && typeof saved.desktopAudioBars === "object") {
-                const bars = saved.desktopAudioBars
-                const defaults = desktopAudioBarsDefaults
-                desktopAudioBars = {
-                    enabled: typeof bars.enabled === "boolean" ? bars.enabled : defaults.enabled,
-                    opacity: Number.isFinite(bars.opacity) ? Math.max(0, Math.min(100, Math.round(bars.opacity))) : defaults.opacity,
-                    maximumHeight: Number.isFinite(bars.maximumHeight)
-                        ? Math.max(5, Math.min(100, Math.round(bars.maximumHeight))) : defaults.maximumHeight,
-                    barCount: Number.isFinite(bars.barCount) ? Math.max(4, Math.min(64, Math.round(bars.barCount))) : defaults.barCount,
-                    barGap: Number.isFinite(bars.barGap) ? Math.max(0, Math.min(48, Math.round(bars.barGap))) : defaults.barGap,
-                    color: hexColorOrDefault(bars.color, defaults.color),
-                    gradientEnabled: bars.gradientEnabled === true,
-                    gradientStart: Number.isFinite(bars.gradientStart)
-                        ? Math.max(0, Math.min(100, Math.round(bars.gradientStart))) : defaults.gradientStart,
-                    gradientTopColor: hexColorOrDefault(bars.gradientTopColor, defaults.gradientTopColor),
-                    gradientBottomColor: hexColorOrDefault(bars.gradientBottomColor, defaults.gradientBottomColor),
-                    style: ["square", "rounded", "pill"].includes(bars.style) ? bars.style : defaults.style
-                }
-            }
+            sharedDesktopAudioBars = normalizedAudioBars(saved.desktopAudioBars)
             return true
         } catch (error) {
             reportConfigError("Could not read " + name + ": " + error)
@@ -512,6 +724,11 @@ Item {
             queueSave()
         } else {
             reportConfigError("Could not read config-user.json: " + FileViewError.toString(file.readError))
+        }
+        try {
+            initializeWallpaperConfig()
+        } catch (error) {
+            reportWallpaperError("Could not initialize user-data/wallpaper.json: " + error)
         }
     }
 }

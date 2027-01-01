@@ -40,7 +40,9 @@ PanelCard {
     property real modeReveal: 1
 
     width: Math.min(760, parent.width - 40)
-    height: showingSettings ? settingsScroll.height + 98 : 122 + thumbnailHeight
+    // Match the normal six-row launcher height (36 + 52 + 12 + 6*58 + 5*6).
+    readonly property real settingsHeight: Math.max(1, Math.min(478, parent.height - 32))
+    height: showingSettings ? settingsHeight : 122 + thumbnailHeight
     anchors.horizontalCenter: parent.horizontalCenter
     anchors.bottom: parent.bottom
     attachToBottom: true
@@ -237,6 +239,7 @@ PanelCard {
         spacing: 10
 
         Row {
+            id: modeTabs
             anchors.horizontalCenter: parent.horizontalCenter
             spacing: 6
 
@@ -272,21 +275,54 @@ PanelCard {
         ScrollView {
             id: settingsScroll
             width: parent.width
-            height: Math.min(wallpaperSettings.implicitHeight, Math.max(1, root.parent.height - 112))
+            height: Math.max(1, root.height - 32 - modeTabs.height - shortcutHint.height
+                - 2 * parent.spacing - (statusLabel.visible ? statusLabel.height + parent.spacing : 0))
             contentWidth: availableWidth
+            contentHeight: wallpaperSettingsLoader.height
             visible: root.showingSettings
             opacity: 0.45 + 0.55 * root.modeReveal
             transform: Translate { y: (1 - root.modeReveal) * root.modeDirection * 10 }
             clip: true
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            ScrollBar.vertical.policy: ScrollBar.AsNeeded
 
-            WallpaperSettings {
-                id: wallpaperSettings
+            Loader {
+                id: wallpaperSettingsLoader
                 width: settingsScroll.availableWidth
-                catalogEntries: root.catalogEntries
-                loadingCatalog: root.controller.loadingCatalog
-                controller: root.controller
-                onResetRequested: root.resetSelection()
+                height: item ? item.implicitHeight : (status === Loader.Error ? 40 : 0)
+                active: false
+
+                // The settings page is optional. A failure loading it must
+                // never prevent the shared overlay/launcher from starting.
+                Component.onCompleted: {
+                    setSource(Qt.resolvedUrl("WallpaperSettings.qml"), {
+                        popupViewport: settingsScroll,
+                        catalogEntries: Qt.binding(function() { return root.catalogEntries }),
+                        loadingCatalog: Qt.binding(function() { return root.controller.loadingCatalog }),
+                        controller: root.controller,
+                        outputName: Qt.binding(function() { return root.outputName })
+                    })
+                    if (root.showingSettings)
+                        active = true
+                }
+                Connections {
+                    target: root
+                    function onShowingSettingsChanged() {
+                        if (root.showingSettings)
+                            wallpaperSettingsLoader.active = true
+                    }
+                }
+                Connections {
+                    target: wallpaperSettingsLoader.item
+                    function onResetRequested() { root.resetSelection() }
+                }
+                Text {
+                    width: parent.width
+                    visible: wallpaperSettingsLoader.status === Loader.Error
+                    text: "Wallpaper settings failed to load. Check the Quickshell log."
+                    color: Theme.error
+                    wrapMode: Text.WordWrap
+                }
             }
         }
 
@@ -408,6 +444,7 @@ PanelCard {
         }
 
         Text {
+            id: statusLabel
             width: parent.width
             visible: !root.showingSettings || !!root.controller.errorMessage
             horizontalAlignment: Text.AlignHCenter
@@ -418,6 +455,7 @@ PanelCard {
         }
 
         Text {
+            id: shortcutHint
             anchors.horizontalCenter: parent.horizontalCenter
             text: root.showingSettings ? "↑ ↓  Mode     Tab  Settings controls     Esc  Close"
                 : "↑ ↓  Mode     ← →  Switch     R  Apply first     Enter  Apply & close     Esc  Close"

@@ -46,7 +46,7 @@ Scope {
     readonly property int desiredSaturation: Preferences.wallpaperColorEnabled && liveWallpaperActive
         ? Preferences.saturationForWallpaper(activePath) : 0
     property bool resetSaturation: false
-    readonly property string colorSource: overlayVisible ? overlayPath : activePreview
+    readonly property string colorSource: activePreview
     readonly property string accent: colors[colorSource] || ""
     property color irisFill: Theme.surface
     readonly property string transitionImage: {
@@ -279,7 +279,7 @@ Scope {
                 try {
                     const data = JSON.parse(changeOutput.text)
                     root.updateActive(data)
-                    root.irisFill = Theme.irisColor(root.overlayVisible ? root.accent : data.color)
+                    root.irisFill = Theme.irisColor(data.color)
                 } catch (error) {
                     root.activePath = root.applying.entry.path
                     root.activeKind = root.applying.entry.kind
