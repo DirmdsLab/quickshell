@@ -9,6 +9,7 @@ Usage: UwU-shell --dmenu [OPTIONS]
   -p, --prompt TEXT          Set the prompt
   -E, --no-custom-entry     Only accept a listed entry (--no-custom also works)
   -e, --exec-search         Enter accepts the typed text in dmenu and run
+      --exclusive-input     Use a dedicated exclusive keyboard layer for dmenu
   -i, --insensitive         Match without case sensitivity (the default)
   -M, --matching MODE       contains, strict-contains, multi-contains, or fuzzy
   -Q, --search TEXT         Start with this search
@@ -50,6 +51,7 @@ hide_scroll=false
 hide_search=false
 show_icons=false
 wallpaper_thumbnails=false
+exclusive_input=false
 
 while (( $# )); do
     option=$1
@@ -112,6 +114,7 @@ while (( $# )); do
         -j|--hide-search) hide_search=true ;;
         -I|--allow-images) show_icons=true ;;
         --wallpaper-thumbnails) wallpaper_thumbnails=true ;;
+        --exclusive-input) exclusive_input=true ;;
         -h|--help)
             usage
             exit 0
@@ -135,6 +138,9 @@ case "$sort_order" in
     *) fail "Unsupported sort order: $sort_order" ;;
 esac
 [[ -z "$password" || "$mode" == dmenu ]] || fail "Password mode requires dmenu."
+if "$exclusive_input"; then
+    [[ "$mode" == dmenu ]] || fail "Exclusive input requires dmenu."
+fi
 if "$wallpaper_thumbnails"; then
     [[ "$mode" == dmenu && -z "$password" ]] || fail "Wallpaper thumbnails require plain dmenu."
     allow_custom=false
@@ -150,6 +156,7 @@ settings=$(jq -cn --arg mode "$mode" --arg matching "$matching" --arg search "$s
     --argjson execSearch "$exec_search" --argjson hideScroll "$hide_scroll" \
     --argjson hideSearch "$hide_search" --argjson showIcons "$show_icons" \
     --argjson wallpaperThumbnails "$wallpaper_thumbnails" \
+    --argjson exclusiveInput "$exclusive_input" \
     '$ARGS.named') || fail "Could not prepare the menu settings (jq is required)."
 
 path_entries() {

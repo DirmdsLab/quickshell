@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Hyprland
 import "../core"
@@ -109,6 +110,90 @@ PanelWindow {
     visible: !Preferences.overlaysPaused
 
     readonly property alias themeRevealController: themeReveal
+
+    // Publish the actual local input geometry for the native scrolling-edge
+    // controller. One small atomic runtime file per output; no cursor polling,
+    // shell commands, or changes to the existing overlay input mask.
+    readonly property string edgeScrollRegionPath: {
+        const runtime = Quickshell.env("XDG_RUNTIME_DIR") || ""
+        const instance = Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || ""
+        const output = root.modelData?.name || ""
+        if (!runtime || !instance || !output)
+            return ""
+        const safe = value => value.replace(/[^A-Za-z0-9_.-]/g, "_")
+        return runtime + "/uwu-scroll-edges-" + safe(instance) + "-" + safe(output)
+    }
+    readonly property string edgeScrollRegionData: {
+        const w = Math.round(root.width)
+        const h = Math.round(root.height)
+        if (w <= 0 || h <= 0)
+            return ""
+        const rows = ["v1 " + w + " " + h]
+        if (root.interactionPaused)
+            return rows.join("\n") + "\n"
+        const items = []
+        // Reserve all hover launch areas, including while a menu is open.
+        if (Preferences.edgeHover)
+            items.push(workspacesEdge, dashboardEdge, navbarEdge, levelsEdge,
+                quickEdge, launcherEdge, clipboardEdge)
+        // Also protect the actual footprint of an open/closing edge panel.
+        // The Lua controller only tests these when an edge step is possible.
+        for (const panel of [launcher, clipboard, dmenu, wallpaperPicker,
+                quicksettings, navbar, dashboard, edgeLevels, workspaces]) {
+            if (panel && panel.visible)
+                items.push(panel)
+        }
+        for (const item of items) {
+            if (!item || item.width <= 0 || item.height <= 0)
+                continue
+            const x0 = Math.max(0, Math.round(item.x))
+            const y0 = Math.max(0, Math.round(item.y))
+            const x1 = Math.min(w, Math.round(item.x) + Math.round(item.width))
+            const y1 = Math.min(h, Math.round(item.y) + Math.round(item.height))
+            if (x1 > x0 && y1 > y0)
+                rows.push([x0, y0, x1, y1].join(" "))
+        }
+        return rows.join("\n") + "\n"
+    }
+    property bool edgeScrollReady: false
+    onEdgeScrollRegionDataChanged: if (edgeScrollReady) Qt.callLater(root.publishEdgeScrollRegions)
+    onEdgeScrollRegionPathChanged: if (edgeScrollReady) Qt.callLater(root.publishEdgeScrollRegions)
+    Component.onCompleted: {
+        edgeScrollReady = true
+        Qt.callLater(root.publishEdgeScrollRegions)
+    }
+
+    function publishEdgeScrollRegions() {
+        if (!edgeScrollReady || edgeRegionWriter.saving || !edgeScrollRegionPath
+                || !edgeScrollRegionData)
+            return
+        if (edgeRegionWriter.path === edgeScrollRegionPath
+                && edgeRegionWriter.submitted === edgeScrollRegionData)
+            return
+        edgeRegionWriter.path = edgeScrollRegionPath
+        edgeRegionWriter.submitted = edgeScrollRegionData
+        edgeRegionWriter.saving = true
+        edgeRegionWriter.setText(edgeRegionWriter.submitted)
+    }
+
+    FileView {
+        id: edgeRegionWriter
+        property bool saving: false
+        property string submitted: ""
+        preload: false
+        atomicWrites: true
+        printErrors: false
+        onSaved: {
+            saving = false
+            Qt.callLater(root.publishEdgeScrollRegions)
+        }
+        onSaveFailed: {
+            saving = false
+            // Do not spin on an unavailable runtime directory. A subsequent
+            // geometry change or shell reload can publish a fresh snapshot.
+            Qt.callLater(root.publishEdgeScrollRegions)
+        }
+    }
 
     function themeRevealBounds() {
         const panels = [launcher, clipboard, dmenu, wallpaperPicker,
