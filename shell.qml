@@ -93,6 +93,19 @@ ShellRoot {
             }
             if (event.name !== "custom")
                 return
+            if (event.data.startsWith("uwu-fullscreen-enter,")
+                    || event.data.startsWith("uwu-fullscreen-prepare,")
+                    || event.data.startsWith("uwu-fullscreen-exit,")
+                    || event.data.startsWith("uwu-fullscreen-prepare-exit,")) {
+                root.requestFullscreenEffect(event.data)
+                return
+            }
+            if (event.data.startsWith("uwu-fullscreen-cancel,")) {
+                if (fullscreenEffects.pendingMessage.split(",")[1] === event.data.split(",")[1])
+                    fullscreenEffects.pendingMessage = ""
+                fullscreenEffects.item?.cancelAddress(event.data.split(",")[1])
+                return
+            }
             if (event.data === "uwu-wallpaper-next" || event.data === "uwu-wallpaper-previous") {
                 wallpapers.move(event.data === "uwu-wallpaper-next" ? 1 : -1)
                 return
@@ -276,6 +289,50 @@ ShellRoot {
         function toggle(): void { root.toggleVirtualKeyboard(null) }
         function open(): void { root.openVirtualKeyboard(null) }
         function close(): void { keyboardLoader.item?.close() }
+    }
+
+    // Keep the optional renderer warm, but its layer stays unmapped while idle.
+    // An event received during loading is queued instead of silently dropped.
+    function requestFullscreenEffect(message) {
+        if (root.screenshotActive || !!screenshotEffects.item?.token || Preferences.overlaysPaused
+            || wallpapers.busy || lockscreenTransition.item?.transitioning === true) {
+            fullscreenEffects.item?.report("skipped: another transition is active")
+            return false
+        }
+        if (fullscreenEffects.item) return fullscreenEffects.item.begin(message, "custom")
+        fullscreenEffects.pendingMessage = message
+        fullscreenEffects.pendingAt = Date.now()
+        return false
+    }
+    Loader {
+        id: fullscreenEffects
+        active: true
+        asynchronous: true
+        source: "module/fullscreen/FullscreenEffects.qml"
+        property string pendingMessage: ""
+        property double pendingAt: 0
+        onLoaded: {
+            item.suspended = Qt.binding(() => root.screenshotActive
+                || !!screenshotEffects.item?.token || Preferences.overlaysPaused
+                || wallpapers.busy || lockscreenTransition.item?.transitioning === true)
+            if (pendingMessage && Date.now() - pendingAt < 600)
+                root.requestFullscreenEffect(pendingMessage)
+            pendingMessage = ""
+        }
+        onStatusChanged: if (status === Loader.Error)
+            console.warn("[Fullscreen] renderer failed to load")
+    }
+    IpcHandler {
+        target: "fullscreen"
+        function test(): string {
+            return fullscreenEffects.item ? fullscreenEffects.item.test(false) : "renderer not ready; check qs log"
+        }
+        function testExit(): string {
+            return fullscreenEffects.item ? fullscreenEffects.item.test(true) : "renderer not ready; check qs log"
+        }
+        function status(): string {
+            return fullscreenEffects.item ? fullscreenEffects.item.statusText() : "renderer not ready; check qs log"
+        }
     }
 
     // Load screenshot effects only on request. A selector failure must not

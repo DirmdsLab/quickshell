@@ -27,9 +27,14 @@ Scope {
     property bool observerReady: false
     property bool observerPauseReady: false
     property bool observerWasConnected: false
+    property bool observerConnecting: false
+    property string observerAttemptIdentity: ""
+    property double observerRetryAt: 0
+    property int observerRetryDelay: 2000
     property string observedMediaPath: ""
     property var observedPause: null
     readonly property bool observerHealthy: mpvObserver.connected && observerReady && observerPauseReady
+        && observerAttemptIdentity === observerIdentity
         && observerIdentity === (focusState.socket || "")
     property bool overlayDelayReady: false
     property string overlayCandidateKey: ""
@@ -101,6 +106,8 @@ Scope {
         if (!busy) {
             if (!pending) commitThemeAccent()
             saturationUpdate.restart()
+            // Recheck the listener once the wallpaper transaction finishes.
+            refreshFocus()
             // Wait until reveal/openIris has finished processing queued requests.
             Qt.callLater(root.finishModeShortcutHint)
         }
@@ -141,24 +148,55 @@ Scope {
             activeRefresh.restart()
     }
 
+    function clearMpvObserverState() {
+        observerReady = false
+        observerPauseReady = false
+        observedPause = null
+        observedMediaPath = ""
+    }
+
+    function deferMpvObserverRetry() {
+        observerConnecting = false
+        clearMpvObserverState()
+        // An intentional disconnect of the previous player must not delay
+        // connecting to the replacement socket.
+        if (!observerAttemptIdentity || observerAttemptIdentity !== observerIdentity)
+            return
+        const now = Date.now()
+        if (now < observerRetryAt)
+            return
+        observerRetryAt = now + observerRetryDelay
+        observerRetryDelay = Math.min(60000, observerRetryDelay * 2)
+    }
+
     function ensureMpvObserver() {
         const identity = focusState.socket || ""
         if (identity !== observerIdentity) {
+            const wasConnecting = observerConnecting
             observerIdentity = identity
-            observerReady = false
-            observerPauseReady = false
-            observedPause = null
-            observedMediaPath = ""
-            if (mpvObserver.connected) {
-                mpvObserver.connected = false
+            observerAttemptIdentity = ""
+            observerConnecting = false
+            observerRetryAt = 0
+            observerRetryDelay = 2000
+            clearMpvObserverState()
+            // connected reports the real asynchronous socket state. Wait for
+            // disconnection before reusing it for a different player.
+            const wasConnected = mpvObserver.connected
+            mpvObserver.connected = false
+            if (wasConnected || wasConnecting)
                 return
-            }
         }
-        if (identity && !mpvObserver.connected && !busy)
-            mpvObserver.connected = true
+        if (!identity || busy || mpvObserver.connected || observerConnecting
+            || Date.now() < observerRetryAt)
+            return
+        observerAttemptIdentity = identity
+        observerConnecting = true
+        mpvObserver.connected = true
     }
 
     function handleMpvEvent(line) {
+        if (!observerAttemptIdentity || observerAttemptIdentity !== observerIdentity)
+            return
         let message
         try { message = JSON.parse(line) } catch (error) { return }
         if (message.event === "property-change" && message.name === "path") {
@@ -182,6 +220,10 @@ Scope {
             if (message.event === "shutdown")
                 observerReady = false
             refreshActive()
+        }
+        if (observerReady && observerPauseReady) {
+            observerRetryAt = 0
+            observerRetryDelay = 2000
         }
     }
 
@@ -683,23 +725,37 @@ Scope {
         }
     }
 
+    // Limit a pending connection as well as repeated connection errors.
+    // The existing focus reconciliation timer is the retry scheduler.
+    Timer {
+        interval: 2000
+        running: root.observerConnecting
+        onTriggered: {
+            root.deferMpvObserverRetry()
+            mpvObserver.connected = false
+        }
+    }
+
     Socket {
         id: mpvObserver
         path: "/tmp/mpv-socket"
         parser: SplitParser { onRead: line => root.handleMpvEvent(line) }
+        onError: root.deferMpvObserverRetry()
         onConnectedChanged: {
+            root.observerConnecting = false
             if (connected) {
                 root.observerWasConnected = true
+                if (!root.observerAttemptIdentity || root.observerAttemptIdentity !== root.observerIdentity) {
+                    Qt.callLater(function() { mpvObserver.connected = false })
+                    return
+                }
                 write(JSON.stringify({ command: ["observe_property", 1, "path"] }) + "\n")
                 write(JSON.stringify({ command: ["observe_property", 2, "pause"] }) + "\n")
                 flush()
             } else {
                 const wasConnected = root.observerWasConnected
                 root.observerWasConnected = false
-                root.observerReady = false
-                root.observerPauseReady = false
-                root.observedPause = null
-                root.observedMediaPath = ""
+                root.deferMpvObserverRetry()
                 if (wasConnected) {
                     root.refreshFocus()
                     root.refreshActive()

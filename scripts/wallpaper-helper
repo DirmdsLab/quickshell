@@ -230,6 +230,30 @@ catalog() {
     jq -c --argjson active "$active" '{active: $active.path, current: $active, entries: .}' <<< "$entries"
 }
 
+# A filesystem socket node can survive a crashed player. Only expose the
+# identity of a listening stream socket to QML; do not connect on every probe.
+mpv_listener_identity() {
+    local socket="${1:-$mpv_socket}" target identity num refs protocol flags type state inode name
+    [[ -S "$socket" ]] || return 1
+    target=$(readlink -f -- "$socket") || return 1
+    identity=$(stat -Lc '%d:%i' -- "$socket") || return 1
+    if [[ -r /proc/net/unix ]]; then
+        while read -r num refs protocol flags type state inode name; do
+            if [[ "$flags" == 00010000 && "$type" == 0001 && "$state" == 01 &&
+                  ( "$name" == "$target" || "$name" == "$socket" ) ]]; then
+                # The symlink may have been replaced while reading the table.
+                [[ "$(stat -Lc '%d:%i' -- "$socket" 2>/dev/null)" == "$identity" ]] || return 1
+                printf '%s\n' "$identity"
+                return 0
+            fi
+        done < /proc/net/unix
+        return 1
+    fi
+    # Restricted procfs: verify a real MPV response instead of trusting stat.
+    mpv_property mpv-version "$socket" >/dev/null || return 1
+    printf '%s\n' "$identity"
+}
+
 focus_state() {
     local output="$1" overlay="$2" check_pause="${3:-false}" random="${4:-false}"
     local monitor clients workspace special socket paused=null state
@@ -237,7 +261,7 @@ focus_state() {
     clients=$(timeout 2 hyprctl -j clients) || return 1
     workspace=$(jq -r '.activeWorkspace.id' <<< "$monitor")
     special=$(jq -r '.specialWorkspace.name // ""' <<< "$monitor")
-    socket=$(stat -Lc '%d:%i' -- "$mpv_socket" 2>/dev/null || true)
+    socket=$(mpv_listener_identity 2>/dev/null || true)
     if [[ -n "$socket" && "$check_pause" == true ]]; then
         case "$(mpv_property pause || true)" in
             true) paused=true ;;

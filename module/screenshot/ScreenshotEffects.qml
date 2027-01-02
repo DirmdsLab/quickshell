@@ -55,13 +55,41 @@ Scope {
     property bool sessionActive: false
     property bool edgeVisible: false
     property real edgeProgress: 0
+    // Both heads start at top center. Randomize their relative speeds so
+    // their meeting point changes each time, away from the spawn point.
+    property real edgeMeetingShare: 0.5
+    // Total combined travel: one loop to meet, plus 20% to cross through.
+    readonly property real edgeTravel: 1.20
+    // A fast 420 ms sweep followed by a smooth 180 ms whole-ring fade.
+    // Build contrast from 40% to 100% by the first collision (one loop of
+    // combined travel). Keep all painted pixels until both tips cross.
+    readonly property int edgeDuration: 600
+    readonly property real edgeMoveEnd: 420 / edgeDuration
+    readonly property real edgeDistance: edgeTravel * edgeTravelProgress(edgeProgress / edgeMoveEnd)
+    readonly property real edgeOpacity: (0.40 + 0.60 * smoothRamp(edgeDistance, 0, 1))
+        * (1 - smoothRamp(edgeProgress, edgeMoveEnd, 1))
+
+    function edgeTravelProgress(p) {
+        const t = Math.max(0, Math.min(1, p))
+        const ramp = 0.06
+        const span = 1 - ramp
+        if (t < ramp)
+            return t * t / (2 * ramp * span)
+        if (t > 1 - ramp) {
+            const rest = 1 - t
+            return 1 - rest * rest / (2 * ramp * span)
+        }
+        return (t - ramp / 2) / span
+    }
 
     function edgeSweep() {
         if (token || Quickshell.screens.length === 0)
             return false
         edgeMapDelay.stop()
+        edgeSettle.stop()
         edgeMotion.stop()
         edgeProgress = 0
+        edgeMeetingShare = 0.20 + Math.random() * 0.60
         edgeVisible = true
         edgeMapDelay.restart()
         return true
@@ -77,12 +105,26 @@ Scope {
         target: root
         property: "edgeProgress"
         from: 0
-        // Ease into motion and out of it. The extra 22% is the length of
-        // the glow trail, so even its last pixel leaves the perimeter.
-        to: 1.22
-        duration: 540
-        easing.type: Easing.InOutSine
-        onFinished: root.edgeVisible = false
+        to: 1
+        duration: root.edgeDuration
+        easing.type: Easing.Linear
+        onFinished: {
+            root.edgeVisible = false
+            edgeSettle.restart()
+        }
+    }
+    // Keep completion pending briefly while the transparent layer unmaps.
+    Timer {
+        id: edgeSettle
+        interval: 34
+    }
+    // The capture script can wait for actual completion without changing
+    // the shell-level screenshot IPC or delaying the clipboard copy.
+    IpcHandler {
+        target: "screenshotEdge"
+        function active(): bool {
+            return root.edgeVisible || edgeSettle.running
+        }
     }
 
     function prepare(requestToken) {
@@ -1135,104 +1177,191 @@ Scope {
             WlrLayershell.namespace: "uwu-screenshot-flash"
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
-            readonly property real inset: 4
-            readonly property real spanX: Math.max(1, width - 2 * inset)
-            readonly property real spanY: Math.max(1, height - 2 * inset)
-            readonly property real perimeter: 2 * (spanX + spanY)
-            readonly property color accent: Theme.primary
+            // The OUTER contour is a square flush with the screen. Only
+            // the concave INNER contour has a fillet at the four corners.
+            readonly property real cornerSize: Math.min(17, width / 2, height / 2)
+            readonly property real borderThickness: Math.min(3.5, cornerSize)
+            readonly property real innerRadius: Math.max(0, cornerSize - borderThickness)
+            readonly property real inset: borderThickness / 2
+            readonly property real horizontalRun: Math.max(0, width - 2 * cornerSize)
+            readonly property real verticalRun: Math.max(0, height - 2 * cornerSize)
+            readonly property real cornerRun: 2 * (cornerSize - inset)
+            readonly property real perimeter: 2 * (horizontalRun + verticalRun) + 4 * cornerRun
+            readonly property real travel: root.edgeDistance * perimeter
+            // Track zero begins just after the upper-left corner; half the
+            // top straight segment therefore aligns with the notification.
+            readonly property real startDistance: horizontalRun / 2
+            readonly property real clockwiseTravel: travel * root.edgeMeetingShare
+            readonly property real counterTravel: travel * (1 - root.edgeMeetingShare)
+            readonly property real clockwiseHead: wrapDistance(startDistance + clockwiseTravel)
+            readonly property real counterHead: wrapDistance(startDistance - counterTravel)
+            // Keep the active theme hue, but brighten this effect independently
+            // from the rest of the shell (including the darker Light palette).
+            readonly property color accent: {
+                const base = Theme.primary
+                const lightness = Math.max(0.76, base.hslLightness + (1 - base.hslLightness) * 0.45)
+                return Qt.hsla(Math.max(0, base.hslHue), base.hslSaturation, lightness, 1)
+            }
 
-            // Unwrap the perimeter into five fixed, straight tracks,
-            // starting at the top center. Each track is a small clipped
-            // rectangle; we slide two gradient strips along the same path.
-            // Unlike changing ShapePath points each frame, this uses native
-            // Qt Quick rectangle geometry with a fixed gradient and clip.
-            function edgeSegment(index) {
-                const w = spanX
-                const h = spanY
+            function wrapDistance(distance) {
+                return perimeter > 0 ? (distance % perimeter + perimeter) % perimeter : 0
+            }
+
+            // A canonical top-left corner tile rotates into the other three
+            // corners. Its diagonal gradient is clamped at the straight seams,
+            // so the alpha agrees across the full 3.5 px edge on either side.
+            // All eight canvases are narrow strips or tiny corner tiles.
+            function edgeTrack(index) {
+                const w = width, h = height, c = cornerSize, t = borderThickness
+                const a = horizontalRun, b = verticalRun, k = cornerRun
                 const i = inset
                 switch (index) {
-                case 0: return {x: i + w / 2, y: i, length: w / 2, start: 0, angle: 0}
-                case 1: return {x: i + w, y: i, length: h, start: w / 2, angle: 90}
-                case 2: return {x: i + w, y: i + h, length: w, start: w / 2 + h, angle: 180}
-                case 3: return {x: i, y: i + h, length: h, start: 1.5 * w + h, angle: 270}
-                default: return {x: i, y: i, length: w / 2, start: 1.5 * w + 2 * h, angle: 0}
+                case 0: return {x: c, y: 0, w: a, h: t, angle: 0,
+                    start: 0, length: a, gx1: 0, gy1: i, gx2: a, gy2: i}
+                case 1: return {x: w - c, y: 0, w: c, h: c, angle: 90,
+                    start: a, length: k, corner: true}
+                case 2: return {x: w - t, y: c, w: t, h: b, angle: 0,
+                    start: a + k, length: b, gx1: i, gy1: 0, gx2: i, gy2: b}
+                case 3: return {x: w - c, y: h - c, w: c, h: c, angle: 180,
+                    start: a + k + b, length: k, corner: true}
+                case 4: return {x: c, y: h - t, w: a, h: t, angle: 0,
+                    start: a + 2 * k + b, length: a, gx1: a, gy1: i, gx2: 0, gy2: i}
+                case 5: return {x: 0, y: h - c, w: c, h: c, angle: 270,
+                    start: 2 * a + 2 * k + b, length: k, corner: true}
+                case 6: return {x: 0, y: c, w: t, h: b, angle: 0,
+                    start: 2 * a + 3 * k + b, length: b, gx1: i, gy1: b, gx2: i, gy2: 0}
+                default: return {x: 0, y: 0, w: c, h: c, angle: 0,
+                    start: 2 * a + 3 * k + 2 * b, length: k, corner: true}
                 }
             }
 
-            Repeater {
-                model: 2
-                Item {
-                    id: sweep
-                    required property int index
-                    anchors.fill: parent
-                    // The second sweep is a mirror of the first. Both
-                    // start at the same point and cross without stopping.
-                    transform: Scale {
-                        origin.x: sweep.width / 2
-                        xScale: sweep.index === 0 ? 1 : -1
+            function trailAlpha(age, length, front, back) {
+                return Math.max(0, Math.min(1, age / front, (length - age) / back))
+            }
+
+            // Body length grows with the full distance traveled, anchoring
+            // its tail at the shared top-center spawn point. Only the optional
+            // brighter head is short; it moves visibly across the other body.
+            // Unwrapped copies keep the path continuous across distance zero.
+            function trailStops(track, head, direction, distance, highlight) {
+                const length = highlight ? Math.min(distance, 72, perimeter * 0.016) : distance
+                if (length <= 0.001 || track.length <= 0.001 || perimeter <= 0)
+                    return []
+                const front = Math.min(highlight ? 3 : 0.75, length * 0.2)
+                const back = highlight ? length * 0.8 : Math.min(0.75, length * 0.2)
+                const start = track.start, end = start + track.length
+                const result = []
+                for (let wrap = -1; wrap <= 1; ++wrap) {
+                    const h = head + wrap * perimeter
+                    const other = h - direction * length
+                    if (Math.max(h, other) <= start || Math.min(h, other) >= end)
+                        continue
+                    const points = [start, end]
+                    const breaks = [h, h - direction * front,
+                        h - direction * (length - back), other]
+                    for (const point of breaks) {
+                        if (point > start && point < end)
+                            points.push(point)
                     }
+                    points.sort((a, b) => a - b)
+                    result.push(points.map(point => ({
+                        at: (point - start) / track.length,
+                        alpha: trailAlpha(direction * (h - point), length, front, back)
+                    })))
+                }
+                return result
+            }
 
-                    Repeater {
-                        model: 5
-                        Item {
-                            id: segment
-                            required property int index
-                            readonly property var track: edgePanel.edgeSegment(index)
-                            readonly property real head: root.edgeProgress * edgePanel.perimeter
-                            readonly property real glowLength: edgePanel.perimeter * 0.22
-                            readonly property real coreLength: edgePanel.perimeter * 0.14
-                            // Extend only at internal corners to keep the
-                            // strips joined while turning. The two ends at
-                            // the top center must not extend past the lap.
-                            readonly property real before: index === 0 ? 0 : Math.min(3, track.length / 2)
-                            readonly property real after: index === 4 ? 0 : Math.min(3, track.length / 2)
-                            x: track.x
-                            y: track.y
-                            width: track.length
-                            height: 8
-                            transform: Rotation { origin.x: 0; origin.y: 0; angle: segment.track.angle }
+            Item {
+                anchors.fill: parent
+                opacity: root.edgeOpacity
 
-                            Item {
-                                id: edgeClip
-                                x: -segment.before
-                                y: -4
-                                width: segment.track.length + segment.before + segment.after
-                                height: 8
-                                clip: true
-                                visible: segment.head > segment.track.start - segment.before
-                                    && segment.head - segment.glowLength < segment.track.start + segment.track.length + segment.after
+                Repeater {
+                    model: 8
+                    Canvas {
+                        id: segment
+                        required property int index
+                        readonly property var track: edgePanel.edgeTrack(index)
+                        readonly property real travel: edgePanel.travel
+                        readonly property color accent: edgePanel.accent
+                        x: track.x
+                        y: track.y
+                        width: Math.max(0, track.w)
+                        height: Math.max(0, track.h)
+                        rotation: track.angle
+                        transformOrigin: Item.Center
+                        visible: width > 0 && height > 0
+                        antialiasing: true
+                        renderTarget: Canvas.Image
 
-                                Rectangle {
-                                    x: segment.head - segment.glowLength - segment.track.start - edgeClip.x
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: segment.glowLength
-                                    height: 5.5
-                                    radius: height / 2
-                                    antialiasing: true
-                                    gradient: Gradient {
-                                        orientation: Gradient.Horizontal
-                                        GradientStop { position: 0; color: Qt.rgba(edgePanel.accent.r, edgePanel.accent.g, edgePanel.accent.b, 0) }
-                                        GradientStop { position: 0.35; color: Qt.rgba(edgePanel.accent.r, edgePanel.accent.g, edgePanel.accent.b, 0.08) }
-                                        GradientStop { position: 0.80; color: Qt.rgba(edgePanel.accent.r, edgePanel.accent.g, edgePanel.accent.b, 0.30) }
-                                        GradientStop { position: 1; color: Qt.rgba(edgePanel.accent.r, edgePanel.accent.g, edgePanel.accent.b, 0) }
-                                    }
+                        onTravelChanged: if (available && visible) requestPaint()
+                        onTrackChanged: if (available && visible) requestPaint()
+                        onAccentChanged: if (available && visible) requestPaint()
+                        onVisibleChanged: if (available && visible) requestPaint()
+                        onAvailableChanged: if (available && visible) requestPaint()
+                        onWidthChanged: if (available && visible) requestPaint()
+                        onHeightChanged: if (available && visible) requestPaint()
+
+                        function drawTrail(ctx, head, direction, distance, highlight) {
+                            const gradients = edgePanel.trailStops(track, head, direction, distance, highlight)
+                            for (const stops of gradients) {
+                                let gradient
+                                if (track.corner) {
+                                    const c = edgePanel.cornerSize, i = edgePanel.inset
+                                    gradient = ctx.createLinearGradient(i, c - i, c - i, i)
+                                } else {
+                                    gradient = ctx.createLinearGradient(track.gx1, track.gy1, track.gx2, track.gy2)
                                 }
-                                Rectangle {
-                                    x: segment.head - segment.coreLength - segment.track.start - edgeClip.x
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: segment.coreLength
-                                    height: 2.5
-                                    radius: height / 2
-                                    antialiasing: true
-                                    gradient: Gradient {
-                                        orientation: Gradient.Horizontal
-                                        GradientStop { position: 0; color: Qt.rgba(edgePanel.accent.r, edgePanel.accent.g, edgePanel.accent.b, 0) }
-                                        GradientStop { position: 0.30; color: Qt.rgba(edgePanel.accent.r, edgePanel.accent.g, edgePanel.accent.b, 0.35) }
-                                        GradientStop { position: 0.86; color: edgePanel.accent }
-                                        GradientStop { position: 1; color: Qt.rgba(edgePanel.accent.r, edgePanel.accent.g, edgePanel.accent.b, 0) }
-                                    }
+                                for (const stop of stops) {
+                                    const color = highlight
+                                        ? Qt.rgba(accent.r + (1 - accent.r) * 0.5,
+                                            accent.g + (1 - accent.g) * 0.5,
+                                            accent.b + (1 - accent.b) * 0.5,
+                                            stop.alpha * 0.85)
+                                        : Qt.rgba(accent.r, accent.g, accent.b, stop.alpha)
+                                    gradient.addColorStop(Math.max(0, Math.min(1, stop.at)), color)
                                 }
+                                ctx.fillStyle = gradient
+                                if (!track.corner) {
+                                    ctx.fillRect(0, 0, width, height)
+                                    continue
+                                }
+                                const c = edgePanel.cornerSize, t = edgePanel.borderThickness
+                                const r = edgePanel.innerRadius
+                                // The outer 90-degree corner is fully filled;
+                                // the arc cuts only into the interior opening.
+                                ctx.beginPath()
+                                ctx.moveTo(0, c)
+                                ctx.lineTo(0, 0)
+                                ctx.lineTo(c, 0)
+                                ctx.lineTo(c, t)
+                                if (r > 0)
+                                    ctx.arc(c, c, r, -Math.PI / 2, -Math.PI, true)
+                                else
+                                    ctx.lineTo(t, c)
+                                ctx.closePath()
+                                ctx.fill()
                             }
+                        }
+
+                        onPaint: {
+                            const ctx = getContext("2d")
+                            ctx.reset()
+                            ctx.clearRect(0, 0, width, height)
+                            if (travel <= 0 || edgePanel.perimeter <= 0)
+                                return
+                            // Composite both persistent bodies before the
+                            // moving tips so crossing remains visible.
+                            drawTrail(ctx, edgePanel.clockwiseHead, 1, edgePanel.clockwiseTravel, false)
+                            drawTrail(ctx, edgePanel.counterHead, -1, edgePanel.counterTravel, false)
+                            // Join the tiny antialiased tail edges at their shared
+                            // origin, so the illuminated ring has no spawn seam.
+                            if (index === 0 && edgePanel.clockwiseTravel >= 1 && edgePanel.counterTravel >= 1) {
+                                ctx.fillStyle = accent
+                                ctx.fillRect(width / 2 - 1, 0, 2, height)
+                            }
+                            drawTrail(ctx, edgePanel.clockwiseHead, 1, edgePanel.clockwiseTravel, true)
+                            drawTrail(ctx, edgePanel.counterHead, -1, edgePanel.counterTravel, true)
                         }
                     }
                 }
