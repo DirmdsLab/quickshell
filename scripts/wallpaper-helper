@@ -66,52 +66,64 @@ active_image() {
     return 1
 }
 
-active_wallpaper() {
-    local output="$1" path saved="" saved_kind
-    if [[ -r "$state_dir/wallpaper.json" ]]; then
-        saved=$(<"$state_dir/wallpaper.json")
-    fi
-    saved_kind=$(jq -r '.kind // ""' <<< "$saved")
-    if [[ "$saved_kind" == playlist ]] &&
-        [[ "$mpv_socket" -ef "$(jq -r '.socket // ""' <<< "$saved")" ]] &&
-        mpv_property mpv-version >/dev/null; then
-        jq -r '.path' <<< "$saved"
-    elif path=$(mpv_property path) && [[ -n "$path" ]]; then
-        if [[ "$path" == /tmp/hypr-mpv_tmp/* ]] && readable_file "$video_dir/${path##*/}"; then
-            printf '%s\n' "$video_dir/${path##*/}"
-        else
-            printf '%s\n' "$path"
-        fi
-    elif [[ "$saved_kind" == video ]] &&
-        [[ "$mpv_socket" -ef "$(jq -r '.socket // ""' <<< "$saved")" ]] &&
-        mpv_property mpv-version >/dev/null; then
-        jq -r '.path' <<< "$saved"
-    else
-        path=$(active_image "$output" || true)
-        if [[ "$path" == "$cache_dir"/image-* ]]; then
-            if [[ "$path" -ef "$(jq -r '.path // ""' <<< "$saved")" ]]; then
-                jq -r '.path' <<< "$saved"
-            else
-                readlink -f -- "$path"
-            fi
-        else
-            printf '%s\n' "$path"
-        fi
-    fi
+mpv_snapshot() {
+    [[ -S "$mpv_socket" ]] || return 1
+    printf '%s\n' '{"command":["get_property","mpv-version"],"request_id":1}' \
+        '{"command":["get_property","path"],"request_id":2}' |
+        timeout 1 socat -t 0.12 - "UNIX-CONNECT:$mpv_socket" 2>/dev/null |
+        jq -cs 'reduce .[] as $r ({running:false,path:""};
+            if $r.error != "success" then .
+            elif $r.request_id == 1 then .running = true
+            elif $r.request_id == 2 and ($r.data | type) == "string" then .path = $r.data
+            else . end)'
 }
 
 active_info() {
-    local path kind preview running=false stopped=false
-    path=$(active_wallpaper "$1")
+    local output="$1" path="" kind preview running=false stopped=false
+    local saved='{}' snapshot='{}' saved_path saved_kind saved_socket mpv_path mpv_running
+    if [[ -r "$state_dir/wallpaper.json" ]]; then
+        saved=$(<"$state_dir/wallpaper.json")
+    fi
+    # One IPC connection retrieves both properties. Preserve the saved
+    # playlist identity even though MPV itself reports the current video.
+    snapshot=$(mpv_snapshot || true)
+    [[ -n "$snapshot" ]] || snapshot='{}'
+    local -a saved_fields=() mpv_fields=()
+    # NUL separators preserve spaces and other characters in wallpaper paths.
+    mapfile -d '' -t saved_fields < <(jq -j '(.kind // ""), "\u0000", (.path // ""), "\u0000", (.socket // ""), "\u0000"' <<< "$saved")
+    mapfile -d '' -t mpv_fields < <(jq -j '(.running // false), "\u0000", (.path // ""), "\u0000"' <<< "$snapshot")
+    saved_kind=${saved_fields[0]:-}; saved_path=${saved_fields[1]:-}; saved_socket=${saved_fields[2]:-}
+    mpv_running=${mpv_fields[0]:-false}; mpv_path=${mpv_fields[1]:-}
+
+    if [[ "$saved_kind" == playlist && "$mpv_running" == true && "$mpv_socket" -ef "$saved_socket" ]]; then
+        path="$saved_path"
+    elif [[ -n "$mpv_path" ]]; then
+        if [[ "$mpv_path" == /tmp/hypr-mpv_tmp/* ]] && readable_file "$video_dir/${mpv_path##*/}"; then
+            path="$video_dir/${mpv_path##*/}"
+        else
+            path="$mpv_path"
+        fi
+    elif [[ "$saved_kind" == video && "$mpv_running" == true && "$mpv_socket" -ef "$saved_socket" ]]; then
+        path="$saved_path"
+    else
+        path=$(active_image "$output" || true)
+        if [[ "$path" == "$cache_dir"/image-* ]]; then
+            if [[ "$path" -ef "$saved_path" ]]; then
+                path="$saved_path"
+            else
+                path=$(readlink -f -- "$path")
+            fi
+        fi
+    fi
     kind=$(media_kind "$path" || true)
     preview="$path"
     if [[ "$kind" == playlist ]]; then
-        preview=$(mpv_property path || playlist_videos "$path" preview || true)
+        preview="$mpv_path"
+        [[ -n "$preview" ]] || preview=$(playlist_videos "$path" preview || true)
     fi
-    if [[ "$kind" == video || "$kind" == playlist ]] || mpv_property mpv-version >/dev/null; then
+    if [[ "$kind" == video || "$kind" == playlist || "$mpv_running" == true ]]; then
         running=true
-    elif [[ -r "$state_dir/wallpaper.json" ]] &&
-        jq -e '.kind == "video" or .kind == "playlist"' "$state_dir/wallpaper.json" >/dev/null; then
+    elif [[ "$saved_kind" == video || "$saved_kind" == playlist ]]; then
         stopped=true
     fi
     jq -nc --arg path "$path" --arg kind "$kind" --arg preview "$preview" \
@@ -119,7 +131,7 @@ active_info() {
         '{path: $path, kind: $kind, preview: $preview, liveRunning: $liveRunning, liveStopped: $liveStopped}'
 }
 
-wallpaper_color() {
+extract_wallpaper_color() {
     local path="$1" kind pixels
     readable_file "$path" || return 1
     kind=$(media_kind "$path") || return 1
@@ -155,6 +167,31 @@ wallpaper_color() {
             printf "#%02x%02x%02x\n", red[best] / count[best], green[best] / count[best], blue[best] / count[best]
         }
     ' <<< "$pixels"
+}
+
+
+wallpaper_color() {
+    local path="$1" identity kind key target result temp
+    readable_file "$path" || return 1
+    kind=$(media_kind "$path") || return 1
+    # Include file size and nanosecond timestamps, so replacements/edits
+    # cannot reuse an old palette. A failed extraction is never cached.
+    identity=$(stat -Lc '%d:%i:%s:%y:%z' -- "$path") || return 1
+    key=$(printf 'palette-v1\0%s\0%s' "$kind" "$identity" | sha256sum)
+    target="$cache_dir/color-${key%% *}.txt"
+    if [[ -r "$target" ]]; then
+        result=$(<"$target")
+        if [[ "$result" =~ ^#[0-9a-fA-F]{6}$ ]]; then
+            printf '%s\n' "$result"
+            return
+        fi
+    fi
+    result=$(extract_wallpaper_color "$path") || return 1
+    [[ "$result" =~ ^#[0-9a-fA-F]{6}$ ]] || return 1
+    if mkdir -p -- "$cache_dir" && temp=$(mktemp "$cache_dir/.color.XXXXXXXX"); then
+        printf '%s\n' "$result" > "$temp" && mv -f -- "$temp" "$target" || rm -f -- "$temp"
+    fi
+    printf '%s\n' "$result"
 }
 
 
@@ -376,22 +413,43 @@ show_live() (
         set_live_property pause true || true
         resume=yes
     fi
-    local options="--no-config --hwdec=auto-copy --panscan=1 volume=40 --saturation=$saturation --quiet input-ipc-server=$socket"
-    if [[ "$kind" == playlist ]]; then
-        options+=' --loop-playlist=inf'
-    else
-        options+=' --loop-file=inf'
-    fi
-    mpvpaper -o "$options" "$output" "$path" \
-        </dev/null >"$directory/engine.log" 2>&1 9>&- &
-    pid=$!
-    for ((attempt = 0; attempt < 60; attempt++)); do
-        kill -0 "$pid" 2>/dev/null || break
-        if [[ "$(mpv_property vo-configured "$socket" || true)" == true ]]; then
-            ready=yes
-            break
+    local options hwdec requested_hwdec="${UWU_WALLPAPER_HWDEC:-auto}"
+    local -a decoders=("$requested_hwdec")
+    case "$requested_hwdec" in
+        auto) decoders+=(auto-copy) ;;
+        auto-copy|no) ;;
+        *) printf 'Invalid UWU_WALLPAPER_HWDEC, using auto with copy fallback.\n' >&2
+           decoders=(auto auto-copy) ;;
+    esac
+    for hwdec in "${decoders[@]}"; do
+        options="--no-config --hwdec=$hwdec --panscan=1 volume=40 --saturation=$saturation --quiet input-ipc-server=$socket"
+        if [[ "$kind" == playlist ]]; then
+            options+=' --loop-playlist=inf'
+        else
+            options+=' --loop-file=inf'
         fi
-        sleep 0.08
+        mpvpaper -o "$options" "$output" "$path" \
+            </dev/null >"$directory/engine.log" 2>&1 9>&- &
+        pid=$!
+        for ((attempt = 0; attempt < 60; attempt++)); do
+            kill -0 "$pid" 2>/dev/null || break
+            if [[ "$(mpv_property vo-configured "$socket" || true)" == true ]]; then
+                ready=yes
+                break
+            fi
+            sleep 0.08
+        done
+        [[ -z "$ready" ]] || break
+        kill "$pid" 2>/dev/null || true
+        # Bound cleanup: a failed decoder must not block the original wallpaper.
+        for ((attempt = 0; attempt < 10; attempt++)); do
+            kill -0 "$pid" 2>/dev/null || break
+            sleep 0.05
+        done
+        kill -KILL "$pid" 2>/dev/null || true
+        wait "$pid" 2>/dev/null || true
+        pid=""
+        rm -f -- "$socket"
     done
     if [[ -z "$ready" ]]; then
         printf 'mpvpaper could not display %s\n' "${path##*/}" >&2

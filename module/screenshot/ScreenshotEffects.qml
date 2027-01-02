@@ -36,6 +36,8 @@ Scope {
         return t * t * (3 - 2 * t)
     }
     property bool dragging: false
+    property bool awaitingAction: false
+    property string actionScreen: ""
     property bool pointerKnown: false
     property point pointerPoint: Qt.point(0, 0)
     property point startPoint: Qt.point(0, 0)
@@ -44,7 +46,7 @@ Scope {
     readonly property rect selection: Qt.rect(
         Math.min(startPoint.x, endPoint.x), Math.min(startPoint.y, endPoint.y),
         Math.abs(endPoint.x - startPoint.x), Math.abs(endPoint.y - startPoint.y))
-    readonly property bool hasArea: dragging && selection.width > 0 && selection.height > 0
+    readonly property bool hasArea: (dragging || awaitingAction) && selection.width > 0 && selection.height > 0
 
     property string snapshotSource: ""
     property string blurredSource: ""
@@ -102,6 +104,8 @@ Scope {
         reply = ""
         pendingReply = ""
         dragging = false
+        awaitingAction = false
+        actionScreen = ""
         pointerKnown = false
         regionProgress = 0
         phase = "preparing"
@@ -208,7 +212,7 @@ Scope {
     }
 
     function press(x, y) {
-        if (phase !== "selecting" || dragging)
+        if (phase !== "selecting" || dragging || awaitingAction)
             return
         updatePointer(x, y)
         startPoint = clampPoint(x, y)
@@ -224,7 +228,7 @@ Scope {
             endPoint = clampPoint(x, y)
     }
 
-    function release(x, y) {
+    function release(x, y, screenName) {
         if (phase !== "selecting" || !dragging)
             return
         move(x, y)
@@ -233,7 +237,34 @@ Scope {
             dragging = false
             return
         }
-        finish("ok:" + rect.x + "," + rect.y + " " + rect.width + "x" + rect.height)
+        // Keep the frozen crop and rope endpoints in place while the user
+        // chooses what to do. Place the menu on the screen of the release.
+        const target = Quickshell.screens.find(screen => x >= screen.x && x < screen.x + screen.width
+            && y >= screen.y && y < screen.y + screen.height)
+        actionScreen = target ? target.name : screenName
+        awaitingAction = true
+        dragging = false
+    }
+
+    function chooseAction(action) {
+        if (phase !== "selecting" || !awaitingAction || !hasArea)
+            return
+        if (action !== "save" && action !== "copy")
+            return
+        const rect = selection
+        // Keep the original save reply compatible with existing callers.
+        finish((action === "copy" ? "copy:" : "ok:") + rect.x + "," + rect.y
+            + " " + rect.width + "x" + rect.height)
+    }
+
+    function recrop(x, y) {
+        if (phase !== "selecting" || !awaitingAction)
+            return
+        if (Number.isFinite(x) && Number.isFinite(y))
+            updatePointer(x, y)
+        awaitingAction = false
+        // Keep the original snapshot, session lock and fade timeline.
+        // All four ropes return to the live pointer for another selection.
     }
 
     function finish(result) {
@@ -266,6 +297,8 @@ Scope {
         drainTimeout.stop()
         selectionVisible = false
         dragging = false
+        awaitingAction = false
+        actionScreen = ""
         pointerKnown = false
         phase = "settling"
         settleDelay.restart()
@@ -285,6 +318,8 @@ Scope {
         fadeOut.stop()
         selectionVisible = false
         dragging = false
+        awaitingAction = false
+        actionScreen = ""
         pointerKnown = false
         regionProgress = 0
         reply = ""
@@ -878,7 +913,7 @@ Scope {
                     color: Theme.opaqueSurface
                     border.color: Theme.outlineVariant
                     border.width: 1
-                    visible: !root.dragging
+                    visible: !root.dragging && !root.awaitingAction
                     Text {
                         id: hintText
                         anchors.centerIn: parent
@@ -897,7 +932,7 @@ Scope {
                     radius: 14
                     x: Math.max(5, Math.min(panel.width - width - 5, panel.cut.x + (panel.cut.width - width) / 2))
                     y: above ? panel.cut.y - height - 7 : panel.cut.y + panel.cut.height + 7
-                    visible: panel.cutout && (above || below) && panel.containsCorner(panel.cropCorner(0))
+                    visible: root.dragging && panel.cutout && (above || below) && panel.containsCorner(panel.cropCorner(0))
                     color: Theme.opaqueSurface
                     border.color: panel.cord
                     border.width: 1
@@ -918,13 +953,34 @@ Scope {
                 autoRepeat: false
                 onActivated: root.finish("cancel")
             }
+            Shortcut {
+                sequences: ["Return", "Enter", "S"]
+                context: Qt.WindowShortcut
+                enabled: root.phase === "selecting" && root.awaitingAction
+                autoRepeat: false
+                onActivated: root.chooseAction("save")
+            }
+            Shortcut {
+                sequence: "C"
+                context: Qt.WindowShortcut
+                enabled: root.phase === "selecting" && root.awaitingAction
+                autoRepeat: false
+                onActivated: root.chooseAction("copy")
+            }
+            Shortcut {
+                sequence: "R"
+                context: Qt.WindowShortcut
+                enabled: root.phase === "selecting" && root.awaitingAction
+                autoRepeat: false
+                onActivated: root.recrop()
+            }
             MouseArea {
                 anchors.fill: parent
                 enabled: root.phase === "selecting"
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 preventStealing: true
                 hoverEnabled: true
-                cursorShape: Qt.CrossCursor
+                cursorShape: root.awaitingAction ? Qt.ArrowCursor : Qt.CrossCursor
                 onEntered: {
                     if (!root.dragging && containsMouse)
                         root.move(panel.modelData.x + mouseX, panel.modelData.y + mouseY)
@@ -940,9 +996,124 @@ Scope {
                 }
                 onReleased: mouse => {
                     if (mouse.button === Qt.LeftButton)
-                        root.release(panel.modelData.x + mouse.x, panel.modelData.y + mouse.y)
+                        root.release(panel.modelData.x + mouse.x, panel.modelData.y + mouse.y, panel.modelData.name)
                 }
                 onCanceled: if (root.phase === "selecting" && root.dragging) root.finish("cancel")
+            }
+
+            Rectangle {
+                id: actionMenu
+                z: 10
+                readonly property real margin: 8
+                readonly property real gap: 12
+                readonly property real cropCenterX: (panel.l + panel.r) / 2
+                readonly property real cropCenterY: (panel.t + panel.b) / 2
+                readonly property bool fitsBelow: panel.b + gap + height <= panel.height - margin
+                readonly property bool fitsAbove: panel.t - gap - height >= margin
+                readonly property bool fitsRight: panel.r + gap + width <= panel.width - margin
+                readonly property bool fitsLeft: panel.l - gap - width >= margin
+                property real menuProgress: root.awaitingAction ? 1 : 0
+                Behavior on menuProgress {
+                    NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                }
+                width: Math.min(216, Math.max(1, panel.width - 2 * margin))
+                height: actionsColumn.implicitHeight + 16
+                x: Math.max(margin, Math.min(panel.width - width - margin,
+                    fitsBelow || fitsAbove ? cropCenterX - width / 2
+                    : fitsRight ? panel.r + gap : fitsLeft ? panel.l - gap - width
+                    : cropCenterX - width / 2))
+                y: Math.max(margin, Math.min(panel.height - height - margin,
+                    fitsBelow ? panel.b + gap : fitsAbove ? panel.t - gap - height
+                    : cropCenterY - height / 2))
+                visible: root.actionScreen === panel.modelData.name && menuProgress > 0
+                enabled: root.phase === "selecting" && root.awaitingAction
+                opacity: root.selectionOpacity * menuProgress
+                radius: 16
+                antialiasing: true
+                color: Theme.opaqueSurface
+                border.color: Theme.outlineVariant
+                border.width: 1
+
+                // Absorb clicks in the menu's padding without starting another crop.
+                MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
+
+                Column {
+                    id: actionsColumn
+                    x: 8
+                    y: 8
+                    width: Math.max(0, actionMenu.width - 16)
+                    spacing: 4
+                    Text {
+                        width: parent.width
+                        height: 24
+                        verticalAlignment: Text.AlignVCenter
+                        horizontalAlignment: Text.AlignHCenter
+                        text: root.selection.width + " \u00d7 " + root.selection.height
+                        color: Theme.surfaceVariantText
+                        font.pixelSize: 12
+                        elide: Text.ElideRight
+                    }
+                    Repeater {
+                        model: [
+                            { label: "Save & Copy", key: "Enter / S", action: "save" },
+                            { label: "Copy Only", key: "C", action: "copy" },
+                            { label: "Recrop", key: "R", action: "recrop" }
+                        ]
+                        Rectangle {
+                            id: actionButton
+                            required property var modelData
+                            width: actionsColumn.width
+                            height: 35
+                            radius: 9
+                            color: actionHit.pressed ? Theme.surfaceHighest
+                                : actionHit.containsMouse ? Theme.surfaceHigh : Theme.surfaceContainer
+                            Behavior on color { ColorAnimation { duration: 120 } }
+                            Text {
+                                anchors.left: parent.left
+                                anchors.leftMargin: 10
+                                anchors.right: actionKey.left
+                                anchors.rightMargin: 4
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: actionButton.modelData.label
+                                color: Theme.surfaceText
+                                font.pixelSize: 13
+                                elide: Text.ElideRight
+                            }
+                            Text {
+                                id: actionKey
+                                anchors.right: parent.right
+                                anchors.rightMargin: 10
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: actionButton.modelData.key
+                                color: Theme.surfaceVariantText
+                                font.pixelSize: 11
+                            }
+                            MouseArea {
+                                id: actionHit
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: mouse => {
+                                    if (actionButton.modelData.action === "recrop") {
+                                        const point = actionHit.mapToItem(visuals, mouse.x, mouse.y)
+                                        root.recrop(panel.modelData.x + point.x, panel.modelData.y + point.y)
+                                    } else {
+                                        root.chooseAction(actionButton.modelData.action)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Text {
+                        width: parent.width
+                        height: 20
+                        verticalAlignment: Text.AlignVCenter
+                        horizontalAlignment: Text.AlignHCenter
+                        text: "Esc to cancel"
+                        color: Theme.surfaceVariantText
+                        font.pixelSize: 11
+                    }
+                }
             }
         }
     }

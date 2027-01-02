@@ -26,10 +26,44 @@ cleanup() {
 trap cleanup EXIT
 
 cleanup_preview_cache() {
+    # The expiry policy is unchanged. Avoid walking the entire directory for
+    # every page/search request; one cleanup per hour is sufficient.
+    local stamp="$PREVIEW_DIR/.last-cleanup"
+    if [[ -f "$stamp" ]] && [[ -n "$(find "$stamp" -mmin -60 -print -quit 2>/dev/null)" ]]; then
+        return 0
+    fi
     if ! find "$PREVIEW_DIR" -maxdepth 1 -type f -mmin +1440 -delete; then
         printf 'Warning: Failed to clean expired clipboard previews.\n' >&2
         return 1
     fi
+    touch -- "$stamp"
+}
+
+clipboard_db_identity() {
+    local config="${CLIPHIST_CONFIG_PATH:-${XDG_CONFIG_HOME:-$HOME/.config}/cliphist/config}"
+    local database="${CLIPHIST_DB_PATH:-$CACHE_HOME/cliphist/db}" key value configured=""
+    # An unusual/conflicting configuration should miss the ID cache rather
+    # than risk displaying a preview from the wrong database.
+    if [[ -r "$config" ]]; then
+        while read -r key value; do
+            case "$key" in
+                db-path) configured="$value" ;;
+            esac
+        done < "$config"
+    fi
+    if [[ -n "$configured" ]]; then
+        [[ -z "${CLIPHIST_DB_PATH:-}" || "$configured" == "$CLIPHIST_DB_PATH" ]] || return 1
+        database="$configured"
+    fi
+    [[ -f "$database" ]] || return 1
+    # bbolt IDs are monotonic within a DB. A wipe/recreation/compact can reuse
+    # an ID, so include the inode and birth timestamp (not mutable mtime).
+    local identity
+    identity=$(stat -Lc '%d:%i:%w' -- "$database") || return 1
+    # Do not trust a reused inode across database recreation on filesystems
+    # that cannot report a birth timestamp.
+    [[ "$identity" != *':-' ]] || return 1
+    printf '%s:%s' "$database" "$identity"
 }
 
 list_entries() {
@@ -58,6 +92,8 @@ list_entries() {
     local -a entry_ids=()
     local -a entry_contents=()
     local -a entry_types=()
+    local -a entry_lines=()
+    local db_before db_after db_identity=""
 
     local -A pinned_ids=()
 
@@ -108,11 +144,16 @@ list_entries() {
     fi
 
     database_file="$(mktemp)"
+    db_before=$(clipboard_db_identity || true)
 
     if ! cliphist list > "$database_file"; then
         rm -f -- "$database_file"
         printf 'Error: Failed to read clipboard database.\n' >&2
         return 1
+    fi
+    db_after=$(clipboard_db_identity || true)
+    if [[ -n "$db_before" && "$db_before" == "$db_after" ]]; then
+        db_identity="$db_after"
     fi
 
     if [[ "$mode" == "page" ]]; then
@@ -195,6 +236,7 @@ list_entries() {
         entry_ids+=("$entry_id")
         entry_contents+=("$content")
         entry_types+=("$entry_type")
+        entry_lines+=("$line")
 
         if [[ "$mode" == "page" ]] && ((${#entry_ids[@]} > limit)); then
             break
@@ -240,7 +282,7 @@ list_entries() {
             "${entry_types[index]}"
 
         if [[ "${entry_types[index]}" == "img" ]]; then
-            if preview_path="$(create_image_preview "${entry_ids[index]}")"; then
+            if preview_path="$(create_image_preview "${entry_ids[index]}" "${entry_lines[index]}" "$db_identity")"; then
                 escaped_path="${preview_path//\\/\\\\}"
                 escaped_path="${escaped_path//\"/\\\"}"
 
@@ -313,16 +355,13 @@ resolve_entry() {
 
 create_image_preview() {
     local entry_id="$1"
-    local selected_item
-    local preview
-    local normalized_preview
-    local extension
-    local target_file
-    local temporary_file
-    local cache_file
-    local cache_number=1
+    local selected_item="${2:-}" db_identity="${3:-}"
+    local preview normalized_preview extension target_file temporary_file
+    local id_key id_file="" content_key current_identity
 
-    selected_item="$(resolve_entry "$entry_id")" || return 1
+    # The caller already read this exact record from cliphist. Never list
+    # the complete DB again for each image.
+    [[ -n "$selected_item" && "${selected_item%%$'\t'*}" == "$entry_id" ]] || return 1
 
     preview="${selected_item#*$'\t'}"
     normalized_preview="${preview,,}"
@@ -348,36 +387,41 @@ create_image_preview() {
             ;;
     esac
 
-    temporary_file="$(mktemp "$PREVIEW_DIR/.preview.XXXXXX")"
+    if [[ -n "$db_identity" ]]; then
+        id_key=$(printf '%s\0%s' "$db_identity" "$selected_item" | sha256sum)
+        id_file="$PREVIEW_DIR/id-${id_key%% *}.$extension"
+        if [[ -s "$id_file" ]]; then
+            printf '%s\n' "$id_file"
+            return 0
+        fi
+    fi
 
+    temporary_file="$(mktemp "$PREVIEW_DIR/.preview.XXXXXX")"
     if ! printf '%s\n' "$selected_item" | cliphist decode > "$temporary_file"; then
         rm -f -- "$temporary_file"
         printf 'Error: Failed to decode image entry %s.\n' "$entry_id" >&2
         return 1
     fi
+    [[ -s "$temporary_file" ]] || { rm -f -- "$temporary_file"; return 1; }
 
-    for cache_file in "$PREVIEW_DIR"/cache*.*; do
-        [[ -f "$cache_file" ]] || continue
-
-        if cmp -s -- "$temporary_file" "$cache_file"; then
-            rm -f -- "$temporary_file"
-            printf '%s\n' "$cache_file"
-            return 0
-        fi
-    done
-
-    while compgen -G "$PREVIEW_DIR/cache${cache_number}.*" > /dev/null; do
-        cache_number=$((cache_number + 1))
-    done
-
-    target_file="$PREVIEW_DIR/cache${cache_number}.${extension}"
-
-    if ! mv -- "$temporary_file" "$target_file"; then
+    # Content addressing is O(1) with respect to cache size; a hardlink gives
+    # each ID its own lookup without storing the original image twice.
+    content_key=$(sha256sum < "$temporary_file")
+    target_file="$PREVIEW_DIR/content-${content_key%% *}.$extension"
+    if ! ln -- "$temporary_file" "$target_file" 2>/dev/null && [[ ! -s "$target_file" ]]; then
         rm -f -- "$temporary_file"
-        printf 'Error: Failed to save preview for entry %s.\n' "$entry_id" >&2
         return 1
     fi
+    rm -f -- "$temporary_file"
 
+    # If the DB was replaced while decoding, don't commit the stale ID map.
+    current_identity=$(clipboard_db_identity || true)
+    if [[ -n "$id_file" && "$current_identity" == "$db_identity" ]]; then
+        if ln -f -- "$target_file" "$id_file" 2>/dev/null; then
+            printf '%s\n' "$id_file"
+            return 0
+        fi
+    fi
     printf '%s\n' "$target_file"
 }
 

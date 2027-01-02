@@ -23,6 +23,14 @@ Scope {
     property bool shellInteracting: false
     property var focusState: ({})
     property int focusGeneration: 0
+    property string observerIdentity: ""
+    property bool observerReady: false
+    property bool observerPauseReady: false
+    property bool observerWasConnected: false
+    property string observedMediaPath: ""
+    property var observedPause: null
+    readonly property bool observerHealthy: mpvObserver.connected && observerReady && observerPauseReady
+        && observerIdentity === (focusState.socket || "")
     property bool overlayDelayReady: false
     property string overlayCandidateKey: ""
     property double overlayCandidateSince: 0
@@ -106,6 +114,7 @@ Scope {
         traversal = []
         refreshCatalog()
         focusRefresh.restart()
+        activeRefresh.restart()
     }
 
     function orderedEntries() {
@@ -125,6 +134,55 @@ Scope {
 
     function refreshFocus() {
         focusRefresh.restart()
+    }
+
+    function refreshActive() {
+        if (output && !busy)
+            activeRefresh.restart()
+    }
+
+    function ensureMpvObserver() {
+        const identity = focusState.socket || ""
+        if (identity !== observerIdentity) {
+            observerIdentity = identity
+            observerReady = false
+            observerPauseReady = false
+            observedPause = null
+            observedMediaPath = ""
+            if (mpvObserver.connected) {
+                mpvObserver.connected = false
+                return
+            }
+        }
+        if (identity && !mpvObserver.connected && !busy)
+            mpvObserver.connected = true
+    }
+
+    function handleMpvEvent(line) {
+        let message
+        try { message = JSON.parse(line) } catch (error) { return }
+        if (message.event === "property-change" && message.name === "path") {
+            if (typeof message.data === "string" && message.data.length) {
+                observerReady = true
+                if (observedMediaPath !== message.data) {
+                    observedMediaPath = message.data
+                    refreshActive()
+                }
+            }
+        } else if (message.event === "property-change" && message.name === "pause") {
+            if (typeof message.data === "boolean") {
+                observerPauseReady = true
+                observedPause = message.data
+            }
+            // Keep the old policy: enforce pause only when the focus/overlay
+            // policy requires it. Never override an independent lock request.
+            if (!busy && shouldPause && message.data === false)
+                syncPause(true)
+        } else if (message.event === "file-loaded" || message.event === "shutdown") {
+            if (message.event === "shutdown")
+                observerReady = false
+            refreshActive()
+        }
     }
 
     function resetOverlayDelay() {
@@ -553,7 +611,8 @@ Scope {
         function onRawEvent(event) {
             const workspaceEvent = ["workspacev2", "focusedmonv2", "activespecialv2"].includes(event.name)
             const structureEvent = workspaceEvent || ["openwindow", "closewindow",
-                "changefloatingmode", "movewindowv2"].includes(event.name)
+                "changefloatingmode", "movewindowv2", "moveworkspacev2", "fullscreen", "togglegroup",
+                "moveintogroup", "moveoutofgroup", "configreloaded", "monitoraddedv2", "monitorremoved"].includes(event.name)
             if (structureEvent) {
                 // Ignore results from probes started before workspace changes.
                 root.focusGeneration++
@@ -585,13 +644,15 @@ Scope {
             const overlay = random ? root.overlayPath : Preferences.wallpaperFocusOverlayPath
             focusProbe.generation = root.focusGeneration
             focusProbe.command = [root.helper, "focus-state", root.output, overlay,
-                String(root.shouldPause), String(random)]
+                String(root.shouldPause && !root.observerHealthy), String(random)]
             focusProbe.running = true
         }
     }
 
     Timer {
-        interval: 1600
+        // All normal workspace transitions arrive through Hyprland events.
+        // Retain a reconciliation pass for socket replacements and missed events.
+        interval: root.shouldPause && !root.observerHealthy ? 1600 : 10000
         repeat: true
         running: !!root.output
         triggeredOnStart: true
@@ -609,12 +670,40 @@ Scope {
             }
             try {
                 root.focusState = code === 0 && status === 0 ? JSON.parse(focusOutput.text) : {}
+                root.ensureMpvObserver()
                 root.updateOverlayDelay(true)
-                root.syncPause(root.shouldPause && root.focusState.paused === false)
+                root.syncPause(root.shouldPause && (root.focusState.paused === false
+                    || (root.observerHealthy && root.observedPause === false)))
                 root.syncSaturation()
             } catch (error) {
                 root.focusState = {}
+                root.ensureMpvObserver()
                 root.resetOverlayDelay()
+            }
+        }
+    }
+
+    Socket {
+        id: mpvObserver
+        path: "/tmp/mpv-socket"
+        parser: SplitParser { onRead: line => root.handleMpvEvent(line) }
+        onConnectedChanged: {
+            if (connected) {
+                root.observerWasConnected = true
+                write(JSON.stringify({ command: ["observe_property", 1, "path"] }) + "\n")
+                write(JSON.stringify({ command: ["observe_property", 2, "pause"] }) + "\n")
+                flush()
+            } else {
+                const wasConnected = root.observerWasConnected
+                root.observerWasConnected = false
+                root.observerReady = false
+                root.observerPauseReady = false
+                root.observedPause = null
+                root.observedMediaPath = ""
+                if (wasConnected) {
+                    root.refreshFocus()
+                    root.refreshActive()
+                }
             }
         }
     }
@@ -672,18 +761,31 @@ Scope {
     }
 
     Timer {
-        interval: 3000
+        id: activeRefresh
+        interval: 80
+        onTriggered: {
+            if (root.busy || !root.output)
+                return
+            if (probe.running) {
+                restart()
+                return
+            }
+            probe.wallpaperRevision = root.wallpaperRevision
+            probe.command = [root.helper, "active", root.output]
+            probe.running = true
+            root.requestColor()
+        }
+    }
+
+    Timer {
+        // A healthy observer reports playlist changes and player termination
+        // immediately. Keep the old 3 s fallback if live IPC is unavailable.
+        // Static images can change outside our helper (hyprpaper), so reconcile.
+        interval: root.observerHealthy ? 15000 : root.liveWallpaperActive ? 3000 : 10000
         repeat: true
         running: !!root.output
         triggeredOnStart: true
-        onTriggered: {
-            if (!root.busy && !probe.running) {
-                probe.wallpaperRevision = root.wallpaperRevision
-                probe.command = [root.helper, "active", root.output]
-                probe.running = true
-            }
-            root.requestColor()
-        }
+        onTriggered: root.refreshActive()
     }
 
     Process {

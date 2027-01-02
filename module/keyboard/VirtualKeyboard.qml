@@ -28,6 +28,11 @@ Scope {
     property var modifiers: []
     property var pending: []
     property bool dispatching: false
+    property bool workerReady: false
+    property bool workerUnavailable: false
+    property bool workerStopping: false
+    property bool workerInFlight: false
+    property string workerError: ""
     property string backendError: ""
     property var repeatEvents: []
     property int repeatKey: -1
@@ -75,6 +80,7 @@ Scope {
             return
         targetScreen = screen
         backendError = ""
+        workerUnavailable = false
         modifiers = []
         const saved = Preferences.virtualKeyboardPosition
         const savedBubble = Preferences.virtualKeyboardBubblePosition
@@ -178,14 +184,146 @@ Scope {
         pump()
     }
 
-    function pump() {
-        if (dispatching || !acceptingKeys || !pending.length)
+    function startWorker() {
+        if (!acceptingKeys || workerUnavailable || worker.running || workerStopping)
             return
+        workerReady = false
+        workerError = ""
+        worker.running = true
+        workerStartTimeout.restart()
+    }
+
+    function stopWorker() {
+        // Finish the complete modifier chord before closing the worker.
+        if (worker.running && workerReady && !workerInFlight && !workerStopping) {
+            workerStopping = true
+            worker.write("quit\n")
+            workerStartTimeout.stop()
+        }
+    }
+
+    onAcceptingKeysChanged: {
+        if (acceptingKeys)
+            startWorker()
+        else
+            stopWorker()
+    }
+
+    function pump() {
+        if (dispatching || !acceptingKeys || !pending.length || (workerStopping && worker.running))
+            return
+        if (!workerUnavailable) {
+            if (!worker.running)
+                startWorker()
+            if (!workerReady || workerStopping)
+                return
+            const next = pending[0]
+            pending = pending.slice(1)
+            dispatching = true
+            workerInFlight = true
+            worker.write(next.join(" ") + "\n")
+            workerAckTimeout.restart()
+            return
+        }
+        // Keep support for the legacy or externally supplied key.sh backend.
         const next = pending[0]
         pending = pending.slice(1)
         dispatching = true
         sender.command = ["bash", backendPath, "--quiet", "--key-delay", "2", "--events", ...next]
         sender.running = true
+    }
+
+    function workerReply(line) {
+        const reply = line.trim()
+        if (reply === "ready") {
+            workerStartTimeout.stop()
+            workerReady = true
+            if (!acceptingKeys)
+                stopWorker()
+            else
+                Qt.callLater(root.pump)
+            return
+        }
+        if (!workerInFlight || (reply !== "ok" && !reply.startsWith("error ")))
+            return
+        workerAckTimeout.stop()
+        workerInFlight = false
+        dispatching = false
+        if (reply === "ok") {
+            backendError = ""
+        } else {
+            pending = []
+            stopRepeat()
+            backendError = workerError || "ydotool input failed. Check ydotoold and its socket."
+        }
+        workerError = ""
+        if (!acceptingKeys)
+            stopWorker()
+        else
+            Qt.callLater(root.pump)
+    }
+
+    Timer {
+        id: workerStartTimeout
+        interval: 1500
+        onTriggered: {
+            if (!root.workerReady) {
+                root.workerUnavailable = true
+                worker.running = false
+                Qt.callLater(root.pump)
+            }
+        }
+    }
+
+    Timer {
+        id: workerAckTimeout
+        interval: 4000
+        onTriggered: {
+            // Never replay a batch with an unknown result: it might already
+            // have reached the input device.
+            root.workerUnavailable = true
+            root.workerInFlight = false
+            root.dispatching = false
+            root.pending = []
+            root.stopRepeat()
+            root.backendError = "Keyboard backend did not acknowledge input."
+            root.stopWorker()
+            workerShutdownTimeout.restart()
+        }
+    }
+
+    Timer {
+        id: workerShutdownTimeout
+        interval: 2000
+        onTriggered: if (worker.running && root.workerUnavailable) worker.running = false
+    }
+
+    Process {
+        id: worker
+        command: ["bash", root.backendPath, "--quiet", "--key-delay", "2", "--serve"]
+        stdinEnabled: true
+        stdout: SplitParser { onRead: line => root.workerReply(line) }
+        stderr: SplitParser { onRead: line => { if (line.trim()) root.workerError = line.trim() } }
+        onExited: (code, status) => {
+            const expected = root.workerStopping
+            const sent = root.workerInFlight
+            workerStartTimeout.stop()
+            workerAckTimeout.stop()
+            workerShutdownTimeout.stop()
+            root.workerReady = false
+            root.workerStopping = false
+            root.workerInFlight = false
+            if (sent) {
+                root.dispatching = false
+                root.pending = []
+                root.stopRepeat()
+                root.backendError = root.workerError || "Keyboard backend disconnected."
+            }
+            if (!expected)
+                root.workerUnavailable = true
+            if (root.acceptingKeys)
+                Qt.callLater(root.pump)
+        }
     }
 
     function sendModifiers() {

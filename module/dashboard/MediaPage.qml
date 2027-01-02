@@ -176,7 +176,10 @@ GridLayout {
 
     onPlayersChanged: Qt.callLater(root.updateSourceList)
     onPlayingSourcesChanged: Qt.callLater(root.updateSourceList)
-    Component.onCompleted: Qt.callLater(root.updateSourceList)
+    Component.onCompleted: {
+        AudioSpectrumService.setDemand(root, false, spectrumDemand)
+        Qt.callLater(root.updateSourceList)
+    }
 
     onPlayerChanged: {
         cancelSeek()
@@ -249,24 +252,22 @@ GridLayout {
         onTriggered: root.soundDetected = false
     }
 
-    Process {
-        id: spectrum
-        command: ["bash", "-c", 'command -v cava >/dev/null 2>&1 || exit 0; exec cava -p "$1"',
-            "dashboard-audio", Quickshell.shellPath("scripts/dashboard-cava.conf")]
-        running: root.active && (!root.lyricsView || Preferences.lyricsVisualizer)
-        stdout: SplitParser {
-            onRead: line => {
-                if (!root.active)
-                    return
-                const values = line.trim().split(";").filter(value => value !== "").map(Number)
-                if (values.length !== 32 || values.some(value => !Number.isFinite(value)))
-                    return
+    readonly property bool spectrumDemand: active && (!lyricsView || Preferences.lyricsVisualizer)
+    onSpectrumDemandChanged: {
+        AudioSpectrumService.setDemand(root, false, spectrumDemand)
+        if (!spectrumDemand)
+            resetSpectrum()
+    }
+    Component.onDestruction: AudioSpectrumService.setDemand(root, false, false)
+
+    Connections {
+        target: AudioSpectrumService
+        enabled: root.spectrumDemand
+        function onMediaFrame(values) {
+            if (root.bands.length !== values.length || values.some((value, index) => value !== root.bands[index]))
                 root.bands = values
-                spectrumFrames.restart()
-            }
+            spectrumFrames.restart()
         }
-        stderr: SplitParser { onRead: line => console.warn("Dashboard audio:", line) }
-        onExited: root.resetSpectrum()
     }
 
     Item {

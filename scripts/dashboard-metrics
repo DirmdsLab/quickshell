@@ -135,6 +135,7 @@ gpu_watch() {
     ((${#files[@]} > 0)) || return 0
     dir=$(mktemp -d) || return 1
     trap 'rm -rf -- "$dir"' EXIT
+    trap 'exit 0' TERM INT
     mkfifo "$dir/tick" && exec 3<> "$dir/tick" || return 1
     while :; do
         for i in "${!files[@]}"; do
@@ -162,7 +163,16 @@ gpu_watch() {
 
 disk_metrics() {
     local line pre post mm mnt fstype src key name stats rs ws ticks total used pass
-    local -A seen=()
+    local major minor read_ios read_merges write_ios write_merges read_ms write_ms in_flight rest
+    local -A seen=() disk_stats=()
+    while read -r major minor name read_ios read_merges rs read_ms write_ios write_merges ws write_ms in_flight ticks rest; do
+        [[ -n "$name" && -n "$ticks" ]] || continue
+        disk_stats["$major:$minor"]="$rs $ws $ticks"
+        disk_stats["$name"]="$rs $ws $ticks"
+    done < /proc/diskstats
+    # Both consumers measure the same kernel snapshot, rather than scanning
+    # /proc/diskstats separately for every mounted device.
+    printf 'diskSampleTime=%s\n' "$(date +%s%3N)"
     for pass in root other; do
         while IFS= read -r line; do
             pre=${line%% - *}
@@ -182,12 +192,15 @@ disk_metrics() {
             if [[ "$mm" == 0:* ]]; then key=$name; else key=$mm; fi
             [[ -z "${seen[$key]:-}" ]] || continue
             seen[$key]=1
-            stats=$(awk -v mm="$mm" -v n="$name" \
-                '($1 ":" $2 == mm) || $3 == n { print $6, $10, $13; exit }' /proc/diskstats)
+            stats=${disk_stats[$mm]:-${disk_stats[$name]:-}}
             [[ -n "$stats" ]] || continue
             read -r rs ws ticks <<< "$stats"
             total="" used=""
-            read -r total used < <(df -kP -- "$mnt" 2>/dev/null | awk 'NR == 2 { print $2, $3 }')
+            if [[ "$mnt" == / && -n "${root_disk_total:-}" ]]; then
+                total=$root_disk_total; used=$root_disk_used
+            else
+                read -r total used < <(df -kP -- "$mnt" 2>/dev/null | awk 'NR == 2 { print $2, $3 }')
+            fi
             printf 'diskMount=%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
                 "$mnt" "$name" "$fstype" "${total:-0}" "${used:-0}" "$rs" "$ws" "$ticks"
         done < /proc/self/mountinfo
@@ -208,6 +221,16 @@ case "${1:-}" in
         fi
         ;;
     performance)
+        if [[ "${2:-}" == initial ]]; then
+            awk '/^cpu / {
+                total = $2+$3+$4+$5+$6+$7+$8+$9
+                printf "cpuBaselineTotal=%.0f\ncpuBaselineIdle=%.0f\n", total, $5+$6
+                exit
+            }' /proc/stat
+            printf 'diskBaselineTime=%s\n' "$(date +%s%3N)"
+            awk 'NF >= 13 {printf "diskBaseline=%s\t%s\t%s\t%s\n",$3,$6,$10,$13}' /proc/diskstats
+            sleep 0.12
+        fi
         awk '/^cpu / {
             total = $2+$3+$4+$5+$6+$7+$8+$9
             printf "cpuTotal=%.0f\ncpuIdle=%.0f\n", total, $5+$6
@@ -218,10 +241,13 @@ case "${1:-}" in
              END { if (total>0 && available!="")
                  printf "ramTotal=%.0f\nramUsed=%.0f\n", total, total-available
              }' /proc/meminfo
-        df -kP -- / | awk 'NR == 2 && $2 > 0 {
-            sub(/%$/, "", $5)
-            printf "diskTotal=%s\ndiskUsed=%s\ndiskUsage=%s\n", $2, $3, $5
-        }'
+        root_disk_total=""; root_disk_used=""; root_disk_usage=""
+        read -r root_disk_total root_disk_used root_disk_usage < <(df -kP -- / | awk 'NR == 2 && $2 > 0 {
+            sub(/%$/, "", $5); print $2, $3, $5
+        }') || true
+        if [[ -n "$root_disk_total" ]]; then
+            printf 'diskTotal=%s\ndiskUsed=%s\ndiskUsage=%s\n' "$root_disk_total" "$root_disk_used" "$root_disk_usage"
+        fi
         cpu_temperature || true
         gpu_metrics || true
         disk_metrics || true

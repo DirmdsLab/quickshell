@@ -281,7 +281,8 @@ PanelCard {
     }
     PerformanceSampler {
         id: performanceSampler
-        open: root.open
+        // Prefetch while the Performance tab enters, retain data during exit.
+        open: root.open && (root.page === "performance" || root.displayedPage === "performance")
     }
 
     Component { id: performancePage; PerformancePage { sampler: performanceSampler } }
