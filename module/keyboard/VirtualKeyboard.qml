@@ -34,6 +34,16 @@ Scope {
     property bool minimized: false
     readonly property bool docked: Preferences.virtualKeyboardLayout === "docked"
     readonly property bool acceptingKeys: opened && !suspended && !minimized
+    // Share the exact keyboard/bubble mask with DesktopOverlay, so neither
+    // surface needs a compositor focus grab to permit keyboard clicks.
+    readonly property rect inputRect: acceptingKeys
+        ? Qt.rect(Math.round(card.x), Math.round(card.y), Math.round(card.width), Math.round(card.height))
+        : opened && !suspended && minimized
+            ? Qt.rect(Math.round(bubble.x), Math.round(bubble.y), Math.round(bubble.width), Math.round(bubble.height))
+            : Qt.rect(0, 0, 0, 0)
+    readonly property bool pointerInteracting: panel.visible && (
+        (acceptingKeys && (cardHover.hovered || titleDrag.pressed || repeatKey >= 0))
+        || (opened && !suspended && minimized && (bubbleMouse.containsMouse || bubbleMouse.pressed)))
     // Independent normalized positions keep docking and minimizing from
     // overwriting the user's floating keyboard location.
     property point floatingPosition: Qt.point(0.5, 1)
@@ -366,16 +376,10 @@ Scope {
         mask: Region {
             x: -1; y: -1; width: 1; height: 1
             Region {
-                x: Math.round(card.x)
-                y: Math.round(card.y)
-                width: root.acceptingKeys ? Math.round(card.width) : 0
-                height: root.acceptingKeys ? Math.round(card.height) : 0
-            }
-            Region {
-                x: Math.round(bubble.x)
-                y: Math.round(bubble.y)
-                width: root.opened && !root.suspended && root.minimized ? Math.round(bubble.width) : 0
-                height: root.opened && !root.suspended && root.minimized ? Math.round(bubble.height) : 0
+                x: root.inputRect.x
+                y: root.inputRect.y
+                width: root.inputRect.width
+                height: root.inputRect.height
             }
         }
 
@@ -405,6 +409,13 @@ Scope {
                 GradientStop { position: 1; color: Theme.mixColor(Theme.surfaceContainer, Qt.rgba(0,0,0,Theme.surfaceContainer.a), .12 * Theme.glassProgress) }
             }
             antialiasing: true
+
+            HoverHandler {
+                id: cardHover
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                blocking: false
+                enabled: root.acceptingKeys
+            }
 
             RowLayout {
                 id: titleBar

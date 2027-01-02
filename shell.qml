@@ -254,12 +254,9 @@ ShellRoot {
         const destination = screen || root.preferredOverlay?.screen || Quickshell.screens[0]
         if (!destination)
             return
-        // Release any exclusive panel focus before keyboard input. The new
-        // layer never requests keyboard focus, so normal clients can type.
-        for (const overlay of overlays.instances) {
-            if (overlay.hasActiveInteraction)
-                overlay.dismissPanels()
-        }
+        // Keep an existing panel and its focused input alive when opening the
+        // non-focusable keyboard. DesktopOverlay owns dismissal/focus for the
+        // keyboard session; with no panel open, normal clients receive keys.
         keyboardLoader.active = true
         if (keyboardLoader.item)
             keyboardLoader.item.openOn(destination)
@@ -538,7 +535,16 @@ ShellRoot {
         DesktopOverlay {
             id: overlay
             screenshotSuspended: root.screenshotActive
-            virtualKeyboardOpen: root.virtualKeyboardOpen
+            virtualKeyboardOpen: root.virtualKeyboardOpen && keyboardLoader.item?.suspended !== true
+            virtualKeyboardRect: keyboardLoader.item?.targetScreen?.name === overlay.modelData.name
+                ? keyboardLoader.item.inputRect : Qt.rect(0, 0, 0, 0)
+            virtualKeyboardInteracting: keyboardLoader.item?.pointerInteracting === true
+            remoteKeyboardDismiss: root.activeOverlay !== overlay
+                && root.activeOverlay?.keyboardOutsideDismiss === true
+            onKeyboardOutsideClicked: {
+                if (root.activeOverlay?.keyboardOutsideDismiss)
+                    root.activeOverlay.dismissPanels()
+            }
             wallpaperController: wallpapers
             notificationCenter: notifications
             notificationHovered: toastIsland.toastHovered && toastIsland.notificationScreen?.name === overlay.screen?.name

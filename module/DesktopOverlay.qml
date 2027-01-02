@@ -23,6 +23,12 @@ PanelWindow {
     required property WallpaperController wallpaperController
     property bool notificationHovered: false
     property bool virtualKeyboardOpen: false
+    // Geometry of the keyboard's actual input region, in this screen's
+    // local coordinates. An empty rect means the keyboard is on another screen.
+    property rect virtualKeyboardRect: Qt.rect(0, 0, 0, 0)
+    property bool virtualKeyboardInteracting: false
+    property bool remoteKeyboardDismiss: false
+    signal keyboardOutsideClicked()
     // Transient only; do not alter the saved/user-controlled pause preference.
     property bool screenshotSuspended: false
     readonly property bool interactionPaused: Preferences.overlaysPaused || screenshotSuspended
@@ -54,12 +60,19 @@ PanelWindow {
     readonly property bool launcherAuthorizing: (menu === "launcher" || (allOverlaysOpen && launcher.open))
         && launcher.bootNextAuthorizing
     readonly property bool dmenuRequested: menu === "dmenu" || pendingBottomMenu === "dmenu"
+    // A non-focusable keyboard must not join the compositor's focus grab.
+    // That grab may refocus a different surface or clear while a panel maps.
+    // Keep ordinary exclusive keyboard focus and handle outside clicks locally.
+    readonly property bool keyboardTypingMode: virtualKeyboardOpen
+    readonly property bool keyboardOutsideDismiss: keyboardTypingMode && !root.interactionPaused
+        && (!!menu || allOverlaysOpen) && !launcherAuthorizing && !workspaces.dragging
+    readonly property bool keyboardDismissMask: keyboardTypingMode && !root.interactionPaused
+        && (keyboardOutsideDismiss || remoteKeyboardDismiss)
     readonly property bool edgesEnabled: !root.interactionPaused && Preferences.edgeHover
         && !workspaces.visible && !launcherAuthorizing && !allOverlaysOpen
-    readonly property bool wantsGrab: !root.interactionPaused && (!!menu || allOverlaysOpen)
+    readonly property bool wantsGrab: !keyboardTypingMode && !root.interactionPaused && (!!menu || allOverlaysOpen)
         && (!hoverOpened || !overMenu) && !launcherAuthorizing && !workspaces.dragging
-    // Hover panels only grab input while the existing auto-hide timer is pending.
-    // Keep the shortcut grace period, but accept outside clicks immediately on hover exit.
+    // Original compositor-grab policy is unchanged when the keyboard is off.
     readonly property bool grabRequested: wantsGrab && (hoverOpened || grabReady)
     readonly property bool modalLauncher: (menu === "launcher" || (allOverlaysOpen && launcher.open))
         && launcher.modalInteraction
@@ -76,6 +89,8 @@ PanelWindow {
         default: return false
         }
     }
+    // Keyboard mode stops the hover timeout; an outside click closes the panel.
+    readonly property bool overInteraction: overMenu || (keyboardTypingMode && virtualKeyboardInteracting)
     readonly property alias launcherShortcut: launcherControl
     readonly property alias clipboardShortcut: clipboardControl
     readonly property alias quickSettingsShortcut: quickControl
@@ -87,7 +102,8 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: root.interactionPaused || (!menu && !allOverlaysOpen) || launcherAuthorizing
         || workspaces.dragging ? WlrKeyboardFocus.None
-        : (!hoverOpened || menu === "launcher" || menu === "clipboard" || menu === "workspaces") ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
+        : (keyboardTypingMode || !hoverOpened || menu === "launcher" || menu === "clipboard" || menu === "workspaces")
+            ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
     color: "transparent"
     // Keep the layer's screen geometry stable for shortcut openings.
     visible: !Preferences.overlaysPaused
@@ -181,8 +197,10 @@ PanelWindow {
         const bottomMenu = isBottomMenu(name)
         const switchingBottomMenus = bottomMenu && isBottomMenu(menu)
         const interruptingDmenu = name !== "dmenu" && dmenuRequested
+        // Opening the keyboard from Quick Settings must not trap that panel.
+        // Intentional edge-hover requests can still open/switch panels.
         if (viaHover && (modalLauncher
-            || (menu && !hoverOpened && !switchingBottomMenus && !interruptingDmenu)))
+            || (!keyboardTypingMode && menu && !hoverOpened && !switchingBottomMenus && !interruptingDmenu)))
             return
 
         if (interruptingDmenu)
@@ -347,13 +365,28 @@ PanelWindow {
     }
 
     function updateHoverClose() {
-        if (!hoverOpened || !menu || overMenu)
+        if (keyboardTypingMode || !hoverOpened || !menu || overInteraction)
             closeDelay.stop()
         else
             closeDelay.restart()
     }
 
-    onOverMenuChanged: updateHoverClose()
+    onKeyboardTypingModeChanged: {
+        grabReady = false
+        updateHoverClose()
+        // An already-open panel becomes keyboard-interactive without losing
+        // its current search. Don't steal focus from a launcher confirmation.
+        if (keyboardTypingMode && menu && !interactionPaused && !modalLauncher
+            && !launcherAuthorizing && !workspaces.dragging) {
+            const name = menu
+            Qt.callLater(() => {
+                if (root.keyboardTypingMode && root.menu === name && !root.interactionPaused
+                    && !root.modalLauncher && !root.launcherAuthorizing && !workspaces.dragging)
+                    root.focusMenu(name)
+            })
+        }
+    }
+    onOverInteractionChanged: updateHoverClose()
     onHoverOpenedChanged: updateHoverClose()
     onLauncherAuthorizingChanged: if (launcherAuthorizing) grabReady = false
 
@@ -371,7 +404,7 @@ PanelWindow {
                 return
             if (root.pendingBottomHover)
                 root.clearBottomRequest()
-            if (root.hoverOpened && root.menu && !root.modalLauncher)
+            if (!root.keyboardTypingMode && root.hoverOpened && root.menu && !root.modalLauncher)
                 root.closeMenu(root.menu)
         }
     }
@@ -380,7 +413,7 @@ PanelWindow {
         id: closeDelay
         interval: 550
         onTriggered: {
-            if (root.hoverOpened && root.menu && !root.overMenu)
+            if (!root.keyboardTypingMode && root.hoverOpened && root.menu && !root.overInteraction)
                 root.closeMenu(root.menu)
         }
     }
@@ -392,6 +425,8 @@ PanelWindow {
     }
 
     HyprlandFocusGrab {
+        // Only used with the virtual keyboard off. In typing mode the
+        // compositor never sees a grab containing the non-focusable keyboard.
         windows: [root]
         active: !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") && root.grabRequested
 
@@ -412,6 +447,44 @@ PanelWindow {
         onActivated: root.dismissPanels()
     }
 
+    function clickInsideKeyboardOrPanel(x, y) {
+        const rect = virtualKeyboardRect
+        if (rect.width > 0 && rect.height > 0 && x >= rect.x && x < rect.x + rect.width
+                && y >= rect.y && y < rect.y + rect.height)
+            return true
+        // These two full-screen modes already handle their own background clicks.
+        if (modalLauncher || workspaces.visible)
+            return true
+        const names = allOverlaysOpen ? groupedMenus : (menu ? [menu] : [])
+        for (const name of names) {
+            const panel = itemFor(name)
+            if (!panel || !panel.open)
+                continue
+            if (x >= panel.x && x < panel.x + panel.width
+                    && y >= panel.y && y < panel.y + panel.height)
+                return true
+        }
+        return false
+    }
+
+    // This sits behind the normal panels and is enabled only while a keyboard
+    // session has an open overlay. It consumes the dismissal click, not key input.
+    // The matching input mask below passes all keyboard/bubble clicks through.
+    MouseArea {
+        anchors.fill: parent
+        z: -1
+        enabled: root.keyboardDismissMask
+        acceptedButtons: Qt.AllButtons
+        onClicked: mouse => {
+            if (!root.keyboardDismissMask || root.clickInsideKeyboardOrPanel(mouse.x, mouse.y))
+                return
+            if (root.keyboardOutsideDismiss)
+                root.dismissPanels()
+            else
+                root.keyboardOutsideClicked()
+        }
+    }
+
     mask: Region {
         // An off-surface pixel keeps the input mask nonempty when it has no targets.
         x: -1
@@ -419,6 +492,10 @@ PanelWindow {
         width: 1
         height: 1
 
+        Region {
+            width: root.keyboardDismissMask ? root.width : 0
+            height: root.keyboardDismissMask ? root.height : 0
+        }
         Region {
             x: Math.round(launcherEdge.x)
             y: Math.round(launcherEdge.y)
@@ -522,6 +599,15 @@ PanelWindow {
         Region {
             width: !root.screenshotSuspended && root.modalLauncher && !root.launcherAuthorizing ? root.width : 0
             height: !root.screenshotSuspended && root.modalLauncher && !root.launcherAuthorizing ? root.height : 0
+        }
+        // Subtract LAST, after all panel/edge/full-screen unions. The keyboard
+        // keeps receiving pointer input even if its surface is below this one.
+        Region {
+            intersection: Intersection.Subtract
+            x: Math.round(root.virtualKeyboardRect.x)
+            y: Math.round(root.virtualKeyboardRect.y)
+            width: root.keyboardTypingMode ? Math.round(root.virtualKeyboardRect.width) : 0
+            height: root.keyboardTypingMode ? Math.round(root.virtualKeyboardRect.height) : 0
         }
     }
 
@@ -675,7 +761,8 @@ PanelWindow {
                 if (workspaces.open) {
                     root.workspaceHoverArmed = false
                     workspaces.hide()
-                } else if (!root.modalLauncher && (!root.menu || root.hoverOpened || root.dmenuRequested)) {
+                } else if (!root.modalLauncher && (root.keyboardTypingMode || !root.menu
+                        || root.hoverOpened || root.dmenuRequested)) {
                     root.workspaceHoverArmed = false
                     root.openMenu("workspaces", true)
                 }

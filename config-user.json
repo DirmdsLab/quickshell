@@ -64,12 +64,12 @@
   "desktopSelectionColor": "#ffffff",
   "desktopClockVisibilityMode": "no-tiled",
   "virtualKeyboardPosition": {
-    "x": 0.5646004277234636,
-    "y": 0.7743305217551623
+    "x": 0.5905093400837989,
+    "y": 0.3180828263274336
   },
   "virtualKeyboardBubblePosition": {
-    "x": 0.03756905843275488,
-    "y": 0.9962610495517928
+    "x": 0.014277725054229935,
+    "y": 0.9566188371513944
   },
   "virtualKeyboardLayout": "docked"
 }
